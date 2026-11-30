@@ -207,13 +207,44 @@ const { chromium } = require('playwright');
     await page.getByRole('button', { name: 'Communication' }).click();
     await page.getByText('Brouillon test').waitFor();
 
+    // V5.3: import a French bank CSV, deduplicate/track and manually match a movement.
+    await page.getByRole('button', { name: 'Trésorerie' }).click();
+    const bankCsv = '/tmp/artisania-bank-test.csv';
+    await fs.writeFile(bankCsv, 'Date;Libellé;Montant\\n30/11/2026;Règlement client Martin;1250,00\\n29/11/2026;Achat visserie test;-45,00\\n', 'utf8');
+    await page.locator('#bankfile').setInputFiles(bankCsv);
+    await page.getByText('Règlement client Martin').waitFor();
+    await page.getByRole('button', { name: 'Transactions' }).click();
+    await page.getByText('Achat visserie test').waitFor();
+    const bankEdit = page.locator('[data-act="edit"]').filter({ has: page.getByText('Achat visserie test') }).first();
+    await bankEdit.click();
+    const linkSelect = page.locator('#bank-edit [name="link"]');
+    const expenseOption = linkSelect.locator('option').filter({ hasText: 'Achat visserie test' }).first();
+    const expenseValue = await expenseOption.getAttribute('value');
+    assert.ok(expenseValue);
+    await linkSelect.selectOption(expenseValue);
+    await page.locator('#bank-edit button[type="submit"]').click();
+    await page.getByText('Rapproché').waitFor();
+    const reconciliationCsv = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Trésorerie' }).click();
+    await page.locator('[data-act="export"]').click();
+    const reconciliationDownload = await reconciliationCsv;
+    assert.match(reconciliationDownload.suggestedFilename(), /rapprochement.*csv$/i);
+    await page.click('[data-tab="home"]');
+    const bankBackupPromise = page.waitForEvent('download');
+    await page.locator('[data-export]').click();
+    const bankBackup = await bankBackupPromise;
+    const bankBackupPath = '/tmp/artisania-bank-backup.json';
+    await bankBackup.saveAs(bankBackupPath);
+    const bankBackupJson = JSON.parse(await fs.readFile(bankBackupPath, 'utf8'));
+    assert.equal(bankBackupJson.bankTransactions?.length, 2);
+
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
     await mobile.waitForSelector('#ai2-launch');
     await mobile.click('#ai2-launch');
     await mobile.locator('#ai2-root.open').waitFor();
 
-    console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore, V5.2 communication log/draft and mobile layout.');
+    console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore, V5.2 communication log/draft, V5.3 CSV bank import/manual reconciliation/backup, and mobile layout.');
   } finally {
     await browser.close();
   }
