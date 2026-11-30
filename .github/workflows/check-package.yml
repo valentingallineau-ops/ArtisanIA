@@ -1,4 +1,5 @@
-name: Check and package ArtisanIA V1
+name: Check and package ArtisanIA
+
 on:
   push:
     branches: [feature/modules-v2, v5.1-fournisseurs-achats]
@@ -6,11 +7,13 @@ on:
     branches: [main]
     paths:
       - 'index.html'
-      - 'modules-v2.js'\n      - 'purchases-v5.1.js'
+      - 'modules-v2.js'
+      - 'purchases-v5.1.js'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'tests/**'
       - '.github/workflows/check-package.yml'
+
 jobs:
   validate-and-package:
     runs-on: ubuntu-latest
@@ -23,7 +26,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Check JavaScript syntax
-        run: node --check modules-v2.js\n      - name: Check V5.1 JavaScript syntax\n        run: node --check purchases-v5.1.js
+        run: node --check modules-v2.js
+      - name: Check V5.1 JavaScript syntax
+        run: node --check purchases-v5.1.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Install browser test dependencies
