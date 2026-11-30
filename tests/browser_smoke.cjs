@@ -211,6 +211,7 @@ const { chromium } = require('playwright');
     await page.getByRole('button', { name: 'Trésorerie' }).click();
     const bankCsv = '/tmp/artisania-bank-test.csv';
     await fs.writeFile(bankCsv, 'Date;Libellé;Montant\\n30/11/2026;Règlement client Martin;1250,00\\n29/11/2026;Achat visserie test;-45,00\\n', 'utf8');
+    page.once('dialog', async dialog => { console.log('Bank import dialog:', dialog.message()); await dialog.accept(); });
     await page.locator('#bankfile').setInputFiles(bankCsv);
     await page.getByText('Règlement client Martin').waitFor();
     await page.getByRole('button', { name: 'Transactions' }).click();
