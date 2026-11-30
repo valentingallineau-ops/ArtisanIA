@@ -273,6 +273,19 @@ const { chromium } = require('playwright');
     const bankBackupJson = JSON.parse(await fs.readFile(bankBackupPath, 'utf8'));
     assert.equal(bankBackupJson.bankTransactions?.length, 3);
     assert.equal(bankBackupJson.invoices?.find(invoice => invoice.number === 'FA-TEST-001')?.status, 'Payée');
+    await page.getByRole('button', { name: 'Bilan V5' }).click();
+    await page.getByText('Bilan ArtisanIA V5').waitFor();
+    await page.getByRole('button', { name: 'Audit' }).click();
+    await page.getByText('Contrôle de cohérence').waitFor();
+    const auditDownloadPromise = page.waitForEvent('download');
+    await page.locator('[data-act="export-audit"]').click();
+    const auditDownload = await auditDownloadPromise;
+    assert.match(auditDownload.suggestedFilename(), /audit.*csv$/i);
+    await page.getByRole('button', { name: 'Bilan V5' }).click();
+    await page.getByRole('button', { name: 'Achats' }).click();
+    await page.getByText('Achats et besoins').waitFor();
+    await page.getByRole('button', { name: 'Bilan V5' }).click();
+
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
