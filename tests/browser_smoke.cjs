@@ -247,9 +247,11 @@ const { chromium } = require('playwright');
     await page.locator('#bank-edit button[type="submit"]').click();
     await page.locator('#banklist .item').filter({ hasText: 'Règlement client Martin' }).locator('[data-act="edit"]').click();
     await page.locator('#confirm-payment').waitFor();
-    page.once('dialog', dialog => dialog.accept());
-    page.once('dialog', dialog => dialog.accept());
+    const paymentDialogHandler = dialog => dialog.accept();
+    page.on('dialog', paymentDialogHandler);
     await page.locator('#confirm-payment').click();
+    await page.locator('#bank-edit').waitFor({ state: 'detached' });
+    page.off('dialog', paymentDialogHandler);
 
     const reconciliationCsv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Trésorerie' }).click();
