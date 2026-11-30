@@ -187,7 +187,7 @@ const { chromium } = require('playwright');
     await mobile.click('#ai2-launch');
     await mobile.locator('#ai2-root.open').waitFor();
 
-    console.log('Browser smoke test passed: assistant, clients, prospect conversion, core modules, invoices, backup restore, persistence and mobile layout.');
+    console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore and mobile layout.');
   } finally {
     await browser.close();
   }
