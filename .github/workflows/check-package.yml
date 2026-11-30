@@ -34,7 +34,7 @@ jobs:
       - name: Install browser test dependencies
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Start local preview server
         run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
       - name: Run browser smoke test
