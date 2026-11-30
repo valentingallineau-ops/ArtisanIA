@@ -282,7 +282,7 @@ const { chromium } = require('playwright');
     const auditDownload = await auditDownloadPromise;
     assert.match(auditDownload.suggestedFilename(), /audit.*csv$/i);
     await page.getByRole('button', { name: 'Bilan V5' }).click();
-    await page.getByRole('button', { name: 'Achats' }).click();
+    await page.locator('[data-go="buy"]').click();
     await page.getByText('Achats et besoins').waitFor();
     await page.getByRole('button', { name: 'Bilan V5' }).click();
 
