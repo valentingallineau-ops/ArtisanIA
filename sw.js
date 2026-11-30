@@ -1,7 +1,7 @@
 /* ArtisanIA service worker : l'appli fonctionne hors ligne après la première visite.
    Pour publier une mise à jour, changez le numéro de VERSION ci-dessous. */
-const VERSION = 'artisania-v5.2-communications-1';
-const SHELL = ['./', 'index.html', 'modules-v2.js', 'documents-v4-core.js', 'documents-v4.js', 'purchases-v5.1.js', 'communications-v5.2.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const VERSION = 'artisania-v5.3-cashflow-1';
+const SHELL = ['./', 'index.html', 'modules-v2.js', 'documents-v4-core.js', 'documents-v4.js', 'purchases-v5.1.js', 'communications-v5.2.js', 'cashflow-v5.3.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
