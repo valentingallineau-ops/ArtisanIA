@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 html = (ROOT / "index.html").read_text(encoding="utf-8")
 module = (ROOT / "modules-v2.js").read_text(encoding="utf-8")
 worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+purchases = (ROOT / "purchases-v5.1.js").read_text(encoding="utf-8")
 manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
 
 class Scripts(HTMLParser):
@@ -28,6 +29,12 @@ parser = Scripts()
 parser.feed(html)
 assert parser.sources.count("modules-v2.js") == 1, parser.sources
 assert "modules-v2.js" in worker.split("const SHELL", 1)[1].split(";", 1)[0]
+assert "purchases-v5.1.js" in worker.split("const SHELL", 1)[1].split(";", 1)[0]
+assert '<script src="purchases-v5.1.js"></script>' in html
+assert "artisania.purchases.v5.1" in purchases
+assert "purchaseLists" in purchases and "purchaseOrders" in purchases
+assert "function openList" in purchases and "function openOrder" in purchases
+assert "function openOrderDetail" in purchases and "function printOrder" in purchases
 assert "ArtisanIA" in html.split("</head>", 1)[0]
 assert parser.title_count == 1, f"Expected one real HTML title element, got {parser.title_count}"
 assert "artisans" in manifest["description"].lower()
@@ -71,5 +78,6 @@ for number, source in enumerate(inline_scripts, 1):
         subprocess.run(["node", "--check", temp.name], check=True)
 
 subprocess.run(["node", "--check", str(ROOT / "modules-v2.js")], check=True)
+subprocess.run(["node", "--check", str(ROOT / "purchases-v5.1.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "sw.js")], check=True)
 print("Static checks passed: scripts, launcher, PWA assets, separate storage, quote migration, modules and guarded saves.")
