@@ -7,7 +7,7 @@ const KEY='artisania.business.v2';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>globalThis.crypto?.randomUUID?.()||('a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8));
-const empty=()=>({clients:[],prospects:[],jobs:[],tasks:[],suppliers:[],materials:[],events:[],notes:[],invoices:[],expenses:[],communications:[],communicationTemplates:[]});
+const empty=()=>({clients:[],prospects:[],jobs:[],tasks:[],suppliers:[],materials:[],events:[],notes:[],invoices:[],expenses:[],communications:[],communicationTemplates:[],bankTransactions:[]});
 let db=load(),tab='home',detailReturnTab='home';
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.version===2){const base=empty();Object.keys(base).forEach(k=>{if(Array.isArray(v[k]))base[k]=v[k]});base.purchaseLists=Array.isArray(v.purchaseLists)?v.purchaseLists:[];base.purchaseOrders=Array.isArray(v.purchaseOrders)?v.purchaseOrders:[];return Object.assign({version:2},base)}}catch(e){}return Object.assign({version:2},empty(),{purchaseLists:[],purchaseOrders:[]})}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){alert('Espace de stockage insuffisant. Exporte tes données puis libère de la place.');return false}}
