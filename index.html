@@ -768,5 +768,17 @@ if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostn
 </style>
 <script src="purchases-v5.1.js"></script>
 
+<style>
+#ai2-root .v5-modal-back{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto}
+#ai2-root .v5-modal{width:min(920px,100%);max-height:92vh;overflow:auto;margin:auto;box-shadow:0 12px 45px rgba(0,0,0,.35)}
+#ai2-root .v5-modal form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ai2-root .v5-modal form>div,#ai2-root .v5-modal form>label,#ai2-root .v5-modal form>.v5-lines,#ai2-root .v5-modal form>[data-addline],#ai2-root .v5-modal form>button,#ai2-root .v5-modal form>textarea,#ai2-root .v5-modal form>p{grid-column:1/-1}
+#ai2-root .v5-lines{display:grid;gap:8px;max-width:100%;overflow:auto}
+#ai2-root .v5-line{display:grid;grid-template-columns:minmax(140px,1.3fr) minmax(140px,1.3fr) 90px 85px 110px 40px;gap:7px;align-items:center}
+#ai2-root .v5-line input,#ai2-root .v5-line select{min-width:0}
+@media(max-width:700px){#ai2-root .v5-modal form{grid-template-columns:1fr}#ai2-root .v5-line{grid-template-columns:1fr 1fr}#ai2-root .v5-line [data-material],#ai2-root .v5-line [data-title]{grid-column:1/-1}#ai2-root .v5-modal-back{align-items:flex-start}#ai2-root .v5-modal{max-height:calc(100vh - 24px)}}
+</style>
+<script src="purchases-v5.1.js"></script>
+
 </body>
 </html>
