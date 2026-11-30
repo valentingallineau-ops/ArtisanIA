@@ -11,6 +11,7 @@ on:
       - 'purchases-v5.1.js'
       - 'communications-v5.2.js'
       - 'cashflow-v5.3.js'
+      - 'README_V5.md'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'tests/**'
@@ -46,9 +47,9 @@ jobs:
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V1-gratuite.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V2.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js
+        run: zip ArtisanIA-V5.3-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtisanIA-V1-gratuite
-          path: ArtisanIA-V1-gratuite.zip
+          name: ArtisanIA-V5.3-test
+          path: ArtisanIA-V5.3-test.zip
           retention-days: 30
