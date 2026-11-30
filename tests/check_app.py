@@ -44,6 +44,8 @@ assert "artisania.bank.v5.3" in cashflow and "bankTransactions" in module
 assert "cashflow-v5.3.js" in worker and "artisania-v5.3-cashflow" in worker
 assert "function parseCsv" in cashflow and "function importedRows" in cashflow
 assert "TextDecoder" in cashflow and "windows-1252" in cashflow
+assert "create-task" in communications and "communicationId" in communications
+assert "confirm-payment" in cashflow and "Règlement confirmé depuis le rapprochement V5.4" in cashflow
 assert (ROOT / "README_V5.md").is_file()
 assert "artisania.purchases.v5.1" in purchases
 assert "purchaseLists" in purchases and "purchaseOrders" in purchases
