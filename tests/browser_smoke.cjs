@@ -197,7 +197,7 @@ const { chromium } = require('playwright');
     await page.locator('#logform [name="body"]').fill('Message de test communication.');
     await page.locator('#logform [name="follow"]').fill('2026-11-30');
     await page.locator('#logform button[type="submit"]').click();
-    await page.getByText('Relance test V5.2').waitFor();
+    await page.locator('#comlist').getByText('Relance test V5.2').first().waitFor();
     await page.getByRole('button', { name: 'Messages' }).click();
     await page.locator('#draft').waitFor();
     await page.locator('#draft [name="personId"]').selectOption({ label: 'Client · Jean Martin' });
