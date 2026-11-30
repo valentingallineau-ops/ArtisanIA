@@ -215,7 +215,7 @@ const { chromium } = require('playwright');
     await page.getByText('Règlement client Martin').waitFor();
     await page.getByRole('button', { name: 'Transactions' }).click();
     await page.getByText('Achat visserie test').waitFor();
-    const bankEdit = page.locator('[data-act="edit"]').filter({ has: page.getByText('Achat visserie test') }).first();
+    const bankEdit = page.locator('#banklist .item').filter({ hasText: 'Achat visserie test' }).locator('[data-act="edit"]');
     await bankEdit.click();
     const linkSelect = page.locator('#bank-edit [name="link"]');
     const expenseOption = linkSelect.locator('option').filter({ hasText: 'Achat visserie test' }).first();
