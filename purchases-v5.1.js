@@ -8,8 +8,8 @@ const euro=n=>(Number(n)||0).toLocaleString('fr-FR',{style:'currency',currency:'
 const date=()=>new Date().toISOString().slice(0,10);
 const readDB=()=>{try{return JSON.parse(localStorage.getItem(DBKEY))||{version:2,suppliers:[],materials:[],jobs:[]}}catch{return{version:2,suppliers:[],materials:[],jobs:[]}}};
 const readV=()=>{try{return JSON.parse(localStorage.getItem(VKEY))||{lists:[],orders:[]}}catch{return{lists:[],orders:[]}}};
-let data=readV(),db=readDB(),tab='buy',editing=null;
-function save(){try{localStorage.setItem(VKEY,JSON.stringify(data));return true}catch{alert('Stockage local saturé. Exporte tes sauvegardes et libère de la place.');return false}}
+let data=readV(),db=readDB(),tab='buy',editing=null;\n// Recover V5 data from the shared company backup payload when available.\nif((!data.lists.length&&!data.orders.length)&&(Array.isArray(db.purchaseLists)||Array.isArray(db.purchaseOrders))){data.lists=db.purchaseLists||[];data.orders=db.purchaseOrders||[];}\n
+function save(){try{db.purchaseLists=data.lists;db.purchaseOrders=data.orders;localStorage.setItem(DBKEY,JSON.stringify(db));localStorage.setItem(VKEY,JSON.stringify(data));return true}catch{alert('Stockage local saturé. Exporte tes sauvegardes et libère de la place.');return false}}
 function saveDB(){try{localStorage.setItem(DBKEY,JSON.stringify(db));return true}catch{alert('Impossible de sauvegarder les fiches du catalogue.');return false}}
 const suppliers=()=>db.suppliers||[],materials=()=>db.materials||[],jobs=()=>db.jobs||[];
 const supplierName=id=>suppliers().find(s=>s.id===id)?.name||'';
