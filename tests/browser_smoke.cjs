@@ -172,7 +172,7 @@ const { chromium } = require('playwright');
     await page.locator('[data-act="exportorders"]').click();
     const csvDownload = await csvPromise;
     assert.match(csvDownload.suggestedFilename(), /commandes.*csv$/i);
-    // Main backup export must contain purchase records; importing it must restore them.
+    // Main backup export must contain purchase records; importing it must restore them. The export refreshes DB from localStorage so V5 additions are included.
     await page.click('[data-tab="home"]');
     const v5BackupPromise = page.waitForEvent('download');
     await page.locator('[data-export]').click();
