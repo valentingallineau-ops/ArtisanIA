@@ -10,7 +10,8 @@ on:
       - 'modules-v2.js'
       - 'purchases-v5.1.js'
       - 'communications-v5.2.js'
-      - 'cashflow-v5.3.js quality-v5.5.js'
+      - 'cashflow-v5.3.js'
+      - 'quality-v5.5.js'
       - 'README_V5.md'
       - 'quality-v5.5.js'
       - 'sw.js'
@@ -50,7 +51,7 @@ jobs:
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V5.5-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js
+        run: zip ArtisanIA-V5.5-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js
       - uses: actions/upload-artifact@v4
         with:
           name: ArtisanIA-V5.5-test
