@@ -224,7 +224,7 @@ const { chromium } = require('playwright');
     assert.ok(expenseValue);
     await linkSelect.selectOption(expenseValue);
     await page.locator('#bank-edit button[type="submit"]').click();
-    await page.getByText('Rapproché').waitFor();
+    await page.getByText('Rapproché').first().waitFor();
     const reconciliationCsv = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Trésorerie' }).click();
     await page.locator('[data-act="export"]').click();
