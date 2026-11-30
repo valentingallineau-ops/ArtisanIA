@@ -159,6 +159,13 @@ const { chromium } = require('playwright');
     page.once('dialog', dialog => dialog.accept());
     await page.locator('[data-act="savereceipt"]').click();
     await page.getByText('ACH-V5-TEST', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Catalogue V5' }).click();
+    await page.getByText('Comparaison fournisseurs', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Achats' }).click();
+    const csvPromise = page.waitForEvent('download');
+    await page.locator('[data-act="exportorders"]').click();
+    const csvDownload = await csvPromise;
+    assert.match(csvDownload.suggestedFilename(), /commandes.*csv$/i);
     // Main backup export must contain purchase records; importing it must restore them.
     await page.click('[data-tab="home"]');
     const v5BackupPromise = page.waitForEvent('download');
