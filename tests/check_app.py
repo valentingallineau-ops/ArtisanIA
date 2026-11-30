@@ -38,7 +38,7 @@ assert "artisania.communication.v5.2" in communications
 assert "mailto:" in communications and "sms:" in communications
 assert "communications" in module and "communicationTemplates" in module
 assert "communications-v5.2.js" in worker
-assert "artisania-v5.2-communications" in worker
+assert "artisania-v5.3-cashflow" in worker
 assert '<script src="cashflow-v5.3.js"></script>' in html
 assert "artisania.bank.v5.3" in cashflow and "bankTransactions" in module
 assert "cashflow-v5.3.js" in worker and "artisania-v5.3-cashflow" in worker
