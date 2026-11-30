@@ -11,6 +11,7 @@ ArtisanIA est une application gratuite de gestion et d'assistance destinée aux 
 - **V5.1 Fournisseurs & achats** : fournisseurs, catalogue matériaux, listes de besoins, commandes, réception, comparaisons de prix, export CSV et PDF.
 - **V5.2 Communication & relances** : modèles d'e-mails/SMS, préparation de brouillons, historique des échanges et dates de relance. L'application n'envoie pas de message automatiquement.
 - **V5.3 Trésorerie** : import de relevés CSV, classement de transactions, rapprochement manuel avec les factures/dépenses, notes et export CSV. Aucun accès bancaire ni mot de passe n'est demandé.
+- **V5.4 Actions unifiées** : une relance de communication peut créer une tâche dans l'espace entreprise (sans doublon). Après rapprochement d'un mouvement bancaire avec une facture et vérification du montant, l'utilisateur peut confirmer explicitement le règlement complet pour marquer la facture payée.
 
 ## Tester sur PC
 
