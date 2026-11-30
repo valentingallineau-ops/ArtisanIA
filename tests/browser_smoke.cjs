@@ -215,7 +215,7 @@ const { chromium } = require('playwright');
     await page.locator('#bankfile').setInputFiles(bankCsv);
     await page.getByText('Règlement client Martin').waitFor();
     const legacyCsv = '/tmp/artisania-bank-legacy.csv';
-    await fs.writeFile(legacyCsv, Buffer.from('Date;Libellé;Montant\\n28/11/2026;Café banque;12,50\\n', 'latin1'));
+    await fs.writeFile(legacyCsv, Buffer.from('Date;Libellé;Montant\n28/11/2026;Café banque;12,50\n', 'latin1'));
     page.once('dialog', async dialog => { console.log('Legacy CSV import dialog:', dialog.message()); await dialog.accept(); });
     await page.locator('#bankfile').setInputFiles(legacyCsv);
     await page.getByText('Café banque').waitFor();
