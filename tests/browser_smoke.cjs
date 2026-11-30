@@ -214,6 +214,14 @@ const { chromium } = require('playwright');
     page.once('dialog', async dialog => { console.log('Bank import dialog:', dialog.message()); await dialog.accept(); });
     await page.locator('#bankfile').setInputFiles(bankCsv);
     await page.getByText('Règlement client Martin').waitFor();
+    const legacyCsv = '/tmp/artisania-bank-legacy.csv';
+    await fs.writeFile(legacyCsv, Buffer.from('Date;Libellé;Montant\\n28/11/2026;Café banque;12,50\\n', 'latin1'));
+    page.once('dialog', async dialog => { console.log('Legacy CSV import dialog:', dialog.message()); await dialog.accept(); });
+    await page.locator('#bankfile').setInputFiles(legacyCsv);
+    await page.getByText('Café banque').waitFor();
+    page.once('dialog', async dialog => { console.log('Duplicate CSV import dialog:', dialog.message()); await dialog.accept(); });
+    await page.locator('#bankfile').setInputFiles(bankCsv);
+
     await page.getByRole('button', { name: 'Transactions' }).click();
     await page.getByText('Achat visserie test').waitFor();
     const bankEdit = page.locator('#banklist .item').filter({ hasText: 'Achat visserie test' }).locator('[data-act="edit"]');
@@ -237,7 +245,7 @@ const { chromium } = require('playwright');
     const bankBackupPath = '/tmp/artisania-bank-backup.json';
     await bankBackup.saveAs(bankBackupPath);
     const bankBackupJson = JSON.parse(await fs.readFile(bankBackupPath, 'utf8'));
-    assert.equal(bankBackupJson.bankTransactions?.length, 2);
+    assert.equal(bankBackupJson.bankTransactions?.length, 3);
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
