@@ -11,6 +11,7 @@ module = (ROOT / "modules-v2.js").read_text(encoding="utf-8")
 worker = (ROOT / "sw.js").read_text(encoding="utf-8")
 purchases = (ROOT / "purchases-v5.1.js").read_text(encoding="utf-8")
 communications = (ROOT / "communications-v5.2.js").read_text(encoding="utf-8")
+cashflow = (ROOT / "cashflow-v5.3.js").read_text(encoding="utf-8")
 manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
 
 class Scripts(HTMLParser):
@@ -38,6 +39,10 @@ assert "mailto:" in communications and "sms:" in communications
 assert "communications" in module and "communicationTemplates" in module
 assert "communications-v5.2.js" in worker
 assert "artisania-v5.2-communications" in worker
+assert '<script src="cashflow-v5.3.js"></script>' in html
+assert "artisania.bank.v5.3" in cashflow and "bankTransactions" in module
+assert "cashflow-v5.3.js" in worker and "artisania-v5.3-cashflow" in worker
+assert "function parseCsv" in cashflow and "function importedRows" in cashflow
 assert "artisania.purchases.v5.1" in purchases
 assert "purchaseLists" in purchases and "purchaseOrders" in purchases
 assert "function openList" in purchases and "function openOrder" in purchases
@@ -92,5 +97,6 @@ for number, source in enumerate(inline_scripts, 1):
 subprocess.run(["node", "--check", str(ROOT / "modules-v2.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "purchases-v5.1.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "communications-v5.2.js")], check=True)
+subprocess.run(["node", "--check", str(ROOT / "cashflow-v5.3.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "sw.js")], check=True)
 print("Static checks passed: scripts, launcher, PWA assets, separate storage, quote migration, modules and guarded saves.")
