@@ -156,11 +156,23 @@ const { chromium } = require('playwright');
     await page.getByText('ACH-V5-TEST', { exact: true }).waitFor();
     await page.locator('[data-act="openorder"]').first().click();
     await page.locator('[data-received="0"]').fill('12');
-    await page.locator('[data-act="savereceipt"]').click();
     page.once('dialog', dialog => dialog.accept());
-    await page.locator('[data-act="openorder"]').first().click();
-    await page.locator('[data-received="0"]').fill('12');
     await page.locator('[data-act="savereceipt"]').click();
+    await page.getByText('ACH-V5-TEST', { exact: true }).waitFor();
+    // Main backup export must contain purchase records; importing it must restore them.
+    await page.click('[data-tab="home"]');
+    const v5BackupPromise = page.waitForEvent('download');
+    await page.locator('[data-export]').click();
+    const v5BackupDownload = await v5BackupPromise;
+    const v5BackupPath = '/tmp/artisania-v5-backup-test.json';
+    await v5BackupDownload.saveAs(v5BackupPath);
+    const v5Backup = JSON.parse(await fs.readFile(v5BackupPath, 'utf8'));
+    assert.ok(v5Backup.purchaseOrders?.some(order => order.number === 'ACH-V5-TEST'));
+    assert.ok(v5Backup.materials?.some(material => material.name === 'Bois V5 test'));
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#ai2-import').setInputFiles(v5BackupPath);
+    await page.getByText('Sauvegarde importée.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Achats' }).click();
     await page.getByText('ACH-V5-TEST', { exact: true }).waitFor();
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
