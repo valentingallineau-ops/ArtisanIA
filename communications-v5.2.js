@@ -17,7 +17,7 @@ if(x&&!x.taskId&&contact){
 db=rd(DB);db.tasks=db.tasks||[];
 let existing=db.tasks.find(t=>t.communicationId===x.id);
 if(!existing){existing={id:uid(),title:'Relancer '+(contact.name||'le client')+(x.subject?' · '+x.subject:''),date:x.follow||today(),priority:'Haute',status:'À faire',client:contact.name||'',job:'',notes:'Tâche créée depuis l’historique de communication. Sujet : '+(x.subject||x.type)+'\n'+(x.body||''),communicationId:x.id};db.tasks.unshift(existing)}
-x.taskId=existing.id;if(save())render()
+x.taskId=existing.id;localStorage.setItem(DB,JSON.stringify(db));if(save())render()
 }}
 if(a==='del'&&confirm('Supprimer cet échange ?')){d.logs=d.logs.filter(x=>x.id!==id);if(save()){b.closest('.v5-modal-back')?.remove();render()}}
 if(a==='open'||a==='logdraft'){
