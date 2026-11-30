@@ -2,7 +2,7 @@ name: Check and package ArtisanIA
 
 on:
   push:
-    branches: [feature/modules-v2, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees]
+    branches: [feature/modules-v2, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit]
   pull_request:
     branches: [main]
     paths:
@@ -10,8 +10,9 @@ on:
       - 'modules-v2.js'
       - 'purchases-v5.1.js'
       - 'communications-v5.2.js'
-      - 'cashflow-v5.3.js'
+      - 'cashflow-v5.3.js quality-v5.5.js'
       - 'README_V5.md'
+      - 'quality-v5.5.js'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'tests/**'
@@ -36,6 +37,8 @@ jobs:
         run: node --check communications-v5.2.js
       - name: Check V5.3 JavaScript syntax
         run: node --check cashflow-v5.3.js
+      - name: Check V5.5 JavaScript syntax
+        run: node --check quality-v5.5.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Install browser test dependencies
@@ -47,9 +50,9 @@ jobs:
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V5.4-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js
+        run: zip ArtisanIA-V5.5-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtisanIA-V5.4-test
-          path: ArtisanIA-V5.4-test.zip
+          name: ArtisanIA-V5.5-test
+          path: ArtisanIA-V5.5-test.zip
           retention-days: 30
