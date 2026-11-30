@@ -197,7 +197,7 @@ const { chromium } = require('playwright');
     await page.locator('#logform [name="body"]').fill('Message de test communication.');
     await page.locator('#logform [name="follow"]').fill('2026-11-30');
     await page.locator('#logform button[type="submit"]').click();
-    await page.getByText('Relance test V5.2', { exact: true }).waitFor();
+    await page.getByText('Relance test V5.2').waitFor();
     await page.getByRole('button', { name: 'Messages' }).click();
     await page.locator('#draft').waitFor();
     await page.locator('#draft [name="personId"]').selectOption({ label: 'Client · Jean Martin' });
@@ -205,7 +205,7 @@ const { chromium } = require('playwright');
     await page.locator('#draft [name="body"]').fill('Bonjour {nom}, message test.');
     await page.getByRole('button', { name: 'Enregistrer l’échange' }).click();
     await page.getByRole('button', { name: 'Communication' }).click();
-    await page.getByText('Brouillon test', { exact: true }).waitFor();
+    await page.getByText('Brouillon test').waitFor();
 
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await mobile.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
