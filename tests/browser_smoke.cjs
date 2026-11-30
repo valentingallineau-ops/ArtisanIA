@@ -144,7 +144,7 @@ const { chromium } = require('playwright');
     await page.locator('#v5-material [name="price"]').fill('8.25');
     await page.locator('#v5-material [name="supplier"]').selectOption({ label: 'Fournisseur V5 test' });
     await page.locator('#v5-material button[type="submit"]').click();
-    await page.getByText('Bois V5 test', { exact: true }).waitFor();
+    await page.locator('#v5-catalog-list').getByText('Bois V5 test', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Achats' }).click();
     await page.locator('[data-act="neworder"]').click();
     await page.locator('#v5-orderform [name="number"]').fill('ACH-V5-TEST');
