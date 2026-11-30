@@ -256,7 +256,7 @@ const { chromium } = require('playwright');
     await page.locator('#bank-edit').waitFor({ state: 'detached' });
     page.off('dialog', paymentDialogHandler);
     await page.click('[data-tab="invoices"]');
-    await page.getByText('Payée').waitFor();
+    await page.getByText('Payée').first().waitFor();
     await page.getByRole('button', { name: 'Trésorerie' }).click();
 
     const reconciliationCsv = page.waitForEvent('download');
