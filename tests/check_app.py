@@ -12,6 +12,7 @@ worker = (ROOT / "sw.js").read_text(encoding="utf-8")
 purchases = (ROOT / "purchases-v5.1.js").read_text(encoding="utf-8")
 communications = (ROOT / "communications-v5.2.js").read_text(encoding="utf-8")
 cashflow = (ROOT / "cashflow-v5.3.js").read_text(encoding="utf-8")
+quality = (ROOT / "quality-v5.5.js").read_text(encoding="utf-8")
 manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
 
 class Scripts(HTMLParser):
@@ -47,6 +48,10 @@ assert "TextDecoder" in cashflow and "windows-1252" in cashflow
 assert "create-task" in communications and "communicationId" in communications
 assert "confirm-payment" in cashflow and "Règlement confirmé depuis le rapprochement V5.4" in cashflow
 assert (ROOT / "README_V5.md").is_file()
+assert '<script src="quality-v5.5.js"></script>' in html
+assert "artisania-v5.5-quality" in worker and "quality-v5.5.js" in worker
+assert "function audit" in quality and "function overview" in quality
+assert "data-v55" in quality and "read-only" in quality.lower()
 assert "artisania.purchases.v5.1" in purchases
 assert "purchaseLists" in purchases and "purchaseOrders" in purchases
 assert "function openList" in purchases and "function openOrder" in purchases
@@ -102,5 +107,6 @@ subprocess.run(["node", "--check", str(ROOT / "modules-v2.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "purchases-v5.1.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "communications-v5.2.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "cashflow-v5.3.js")], check=True)
+subprocess.run(["node", "--check", str(ROOT / "quality-v5.5.js")], check=True)
 subprocess.run(["node", "--check", str(ROOT / "sw.js")], check=True)
 print("Static checks passed: scripts, launcher, PWA assets, separate storage, quote migration, modules and guarded saves.")
