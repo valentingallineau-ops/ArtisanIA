@@ -38,6 +38,7 @@ assert "function openOrderDetail" in purchases and "function printOrder" in purc
 assert "hookBackupImport" not in purchases, "Undefined import hook must not be referenced"
 assert "purchaseLists=Array.isArray(v.purchaseLists)" in module and "purchaseOrders=Array.isArray(v.purchaseOrders)" in module
 assert "function priceComparison" in purchases and "function exportOrdersCsv" in purchases
+assert "function requestMaterialPrice" in purchases and "data-act=\"requestprice\"" in purchases
 assert "ArtisanIA" in html.split("</head>", 1)[0]
 assert parser.title_count == 1, f"Expected one real HTML title element, got {parser.title_count}"
 assert "artisans" in manifest["description"].lower()
