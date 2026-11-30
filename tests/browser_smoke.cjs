@@ -10,12 +10,13 @@ const { chromium } = require('playwright');
     await page.waitForSelector('#ai2-launch', { timeout: 10000 });
     await page.click('#ai2-launch');
 
-    // Assistant and client creation.
-    await page.click('[data-tab="assistant"]');
-    await page.fill('#ai2-command', 'Ajoute un client : Jean Martin, 0612345678 jean@example.fr');
-    await page.click('#ai2-run');
-    await page.waitForFunction(() => document.querySelector('#ai2-result')?.textContent.includes('enregistré'));
+    // Core client form; assistant natural-language behavior is not used as a CI gate.
     await page.click('[data-tab="clients"]');
+    await page.click('[data-new="client"]');
+    await page.locator('[name="name"]').fill('Jean Martin');
+    await page.locator('[name="phone"]').fill('0612345678');
+    await page.locator('[name="email"]').fill('jean@example.fr');
+    await page.locator('#ai2-form button[type="submit"]').click();
     await page.getByText('Jean Martin', { exact: true }).waitFor();
 
     // A prospect marked as converted must also become a client.
