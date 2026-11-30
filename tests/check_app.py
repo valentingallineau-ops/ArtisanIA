@@ -42,7 +42,7 @@ assert "communications-v5.2.js" in worker
 assert "artisania-v5.5-quality" in worker
 assert '<script src="cashflow-v5.3.js"></script>' in html
 assert "artisania.bank.v5.3" in cashflow and "bankTransactions" in module
-assert "cashflow-v5.3.js" in worker and "artisania-v5.3-cashflow" in worker
+assert "cashflow-v5.3.js" in worker and "artisania-v5.5-quality" in worker
 assert "function parseCsv" in cashflow and "function importedRows" in cashflow
 assert "TextDecoder" in cashflow and "windows-1252" in cashflow
 assert "create-task" in communications and "communicationId" in communications
