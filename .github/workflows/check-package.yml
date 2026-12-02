@@ -1,16 +1,24 @@
-name: Check and package ArtisanIA V1
+name: Check and package ArtisanIA
+
 on:
   push:
-    branches: [feature/modules-v2]
+    branches: [feature/modules-v2, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit]
   pull_request:
     branches: [main]
     paths:
       - 'index.html'
       - 'modules-v2.js'
+      - 'purchases-v5.1.js'
+      - 'communications-v5.2.js'
+      - 'cashflow-v5.3.js'
+      - 'quality-v5.5.js'
+      - 'README_V5.md'
+      - 'quality-v5.5.js'
       - 'sw.js'
       - 'manifest.webmanifest'
       - 'tests/**'
       - '.github/workflows/check-package.yml'
+
 jobs:
   validate-and-package:
     runs-on: ubuntu-latest
@@ -24,20 +32,28 @@ jobs:
           python-version: '3.12'
       - name: Check JavaScript syntax
         run: node --check modules-v2.js
+      - name: Check V5.1 JavaScript syntax
+        run: node --check purchases-v5.1.js
+      - name: Check V5.2 JavaScript syntax
+        run: node --check communications-v5.2.js
+      - name: Check V5.3 JavaScript syntax
+        run: node --check cashflow-v5.3.js
+      - name: Check V5.5 JavaScript syntax
+        run: node --check quality-v5.5.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Install browser test dependencies
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Start local preview server
         run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V1-gratuite.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V2.md
+        run: zip ArtisanIA-V5.5-test.zip index.html modules-v2.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtisanIA-V1-gratuite
-          path: ArtisanIA-V1-gratuite.zip
+          name: ArtisanIA-V5.5-test
+          path: ArtisanIA-V5.5-test.zip
           retention-days: 30
