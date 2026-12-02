@@ -95,9 +95,11 @@ assert (ROOT / "documents-v4.js").is_file()
 assert '<script src="documents-v4-core.js"></script>' in html
 assert '<script src="documents-v4.js"></script>' in html
 
-inline_scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.I | re.S)
+inline_scripts = re.findall(r"<script((?:\s[^>]*)?)>(.*?)</script>", html, re.I | re.S)
 assert len(inline_scripts) >= 2, f"Expected inline application scripts, got {len(inline_scripts)}"
-for number, source in enumerate(inline_scripts, 1):
+for number, (attributes, source) in enumerate(inline_scripts, 1):
+    if re.search(r""" \btype=["']application/ld\+json["']""".strip(), attributes, re.I):
+        continue
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as temp:
         temp.write(source)
         temp.flush()
