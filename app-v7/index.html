@@ -50,6 +50,16 @@
           <strong>Les inscriptions sont préparées</strong>
           <p>La création publique de comptes reste fermée pendant la phase de test. Aucun compte ne sera créé sans activation explicite.</p>
         </div>
+        <button id="local-signup-toggle" class="text-button local-signup-toggle" type="button" hidden>Créer un compte de test local →</button>
+        <form id="local-signup-form" class="stack-form local-signup-form" hidden>
+          <label>Nom<input name="name" maxlength="120" required placeholder="Votre nom"></label>
+          <label>Email professionnel<input name="email" type="email" autocomplete="email" required placeholder="vous@entreprise.fr"></label>
+          <label>Mot de passe<input name="password" type="password" minlength="8" autocomplete="new-password" required placeholder="8 caractères minimum"></label>
+          <label>Confirmer le mot de passe<input name="password_confirm" type="password" minlength="8" autocomplete="new-password" required placeholder="Confirmez le mot de passe"></label>
+          <button class="button button-primary button-wide" type="submit">Créer mon compte local</button>
+          <p id="local-signup-message" class="form-message" role="status" aria-live="polite"></p>
+          <p class="small-note">Test local uniquement : le lien de vérification sera affiché dans le terminal du serveur API.</p>
+        </form>
         <p class="small-note">Prototype V7 · Aucune donnée de démonstration n'est chargée dans votre compte.</p>
       </div>
     </section>
