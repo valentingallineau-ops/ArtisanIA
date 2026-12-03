@@ -5,6 +5,7 @@
   "scripts": {
     "api:dev": "wrangler dev --local",
     "api:test": "node --test tests/api-worker.test.mjs",
+    "api:test:d1": "node tests/auth-d1-integration.mjs",
     "db:migrate:local": "wrangler d1 migrations apply artisania-local --local"
   },
   "devDependencies": {
