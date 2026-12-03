@@ -615,6 +615,141 @@ async function createExpense(user, tenantId, env, request) {
   return json({ expense: { id,supplier_id:values.supplier_id,title,expense_date:values.expense_date,category:values.category,amount_cents:input.amount_cents,status:values.status,notes:values.notes,created_at:now,updated_at:now } }, 201);
 }
 
+
+async function listInboundRequests(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare("SELECT id,widget_id,client_id,prospect_id,source,name,phone,email,city,address,subject,availability,message,priority,status,internal_note,acknowledgement_draft,consent_at,spam_state,created_at,updated_at FROM inbound_requests WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 500").bind(tenantId).all();
+  return json({ requests: result.results || [] });
+}
+async function createInboundRequest(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const message = typeof input.message === "string" ? input.message.trim() : "";
+  if (!name || name.length > 160 || !message || message.length > 10000) return json({ error: "invalid_inbound_request" }, 400);
+  const fields = ["client_id","prospect_id","source","phone","email","city","address","subject","availability","priority","status","internal_note","acknowledgement_draft"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = ["internal_note","acknowledgement_draft"].includes(field) ? 5000 : 1000;
+    if (value === undefined || value === null || value === "") values[field] = null;
+    else if (typeof value !== "string" || value.length > max) return json({ error: "invalid_inbound_field", field }, 400);
+    else values[field] = value.trim() || null;
+  }
+  if (values.client_id && values.prospect_id) return json({ error: "request_link_must_be_single" }, 400);
+  if (values.client_id) {
+    const linked = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.client_id).first();
+    if (!linked) return json({ error: "client_not_found" }, 404);
+  }
+  if (values.prospect_id) {
+    const linked = await env.DB.prepare("SELECT id FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.prospect_id).first();
+    if (!linked) return json({ error: "prospect_not_found" }, 404);
+  }
+  const id = crypto.randomUUID(), auditId = crypto.randomUUID(), now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO inbound_requests (tenant_id,id,client_id,prospect_id,source,name,phone,email,city,address,subject,availability,message,priority,status,internal_note,acknowledgement_draft,spam_state,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'unchecked',?,?)")
+        .bind(tenantId,id,values.client_id,values.prospect_id,values.source || "manual",name,values.phone,values.email,values.city,values.address,values.subject,values.availability,message,values.priority,values.status || "new",values.internal_note,values.acknowledgement_draft,now,now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'inbound_request.created','inbound_request',?,'{}',?)")
+        .bind(auditId,tenantId,user.id,id,now)
+    ]);
+  } catch { return json({ error: "inbound_request_creation_failed" }, 500); }
+  return json({ request: { id,...values,source:values.source || "manual",name,message,status:values.status || "new",spam_state:"unchecked",created_at:now,updated_at:now } }, 201);
+}
+async function listCommunications(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare("SELECT id,client_id,prospect_id,contact_name_snapshot,communication_type,communication_date,subject,body,follow_up_date,follow_up_done,task_id,created_at,updated_at FROM communications WHERE tenant_id = ? ORDER BY communication_date DESC LIMIT 500").bind(tenantId).all();
+  return json({ communications: result.results || [] });
+}
+async function createCommunication(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const fields = ["client_id","prospect_id","contact_name_snapshot","communication_type","communication_date","subject","body","follow_up_date","task_id"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "body" ? 10000 : 1000;
+    if (value === undefined || value === null || value === "") values[field] = null;
+    else if (typeof value !== "string" || value.length > max) return json({ error: "invalid_communication_field", field }, 400);
+    else values[field] = value.trim() || null;
+  }
+  if (values.client_id && values.prospect_id) return json({ error: "communication_link_must_be_single" }, 400);
+  if (!values.communication_type) return json({ error: "communication_type_required" }, 400);
+  if (values.client_id) {
+    const linked = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.client_id).first();
+    if (!linked) return json({ error: "client_not_found" }, 404);
+  }
+  if (values.prospect_id) {
+    const linked = await env.DB.prepare("SELECT id FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.prospect_id).first();
+    if (!linked) return json({ error: "prospect_not_found" }, 404);
+  }
+  if (values.task_id) {
+    const linked = await env.DB.prepare("SELECT id FROM tasks WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.task_id).first();
+    if (!linked) return json({ error: "task_not_found" }, 404);
+  }
+  if (input.follow_up_done !== undefined && typeof input.follow_up_done !== "boolean") return json({ error: "invalid_follow_up_done" }, 400);
+  const done = input.follow_up_done ? 1 : 0, id = crypto.randomUUID(), auditId = crypto.randomUUID(), now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO communications (tenant_id,id,client_id,prospect_id,contact_name_snapshot,communication_type,communication_date,subject,body,follow_up_date,follow_up_done,task_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(tenantId,id,values.client_id,values.prospect_id,values.contact_name_snapshot,values.communication_type,values.communication_date,values.subject,values.body,values.follow_up_date,done,values.task_id,now,now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'communication.created','communication',?,'{}',?)")
+        .bind(auditId,tenantId,user.id,id,now)
+    ]);
+  } catch { return json({ error: "communication_creation_failed" }, 500); }
+  return json({ communication: { id,...values,follow_up_done:done,created_at:now,updated_at:now } }, 201);
+}
+async function listCalendarEvents(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare("SELECT id,client_id,job_id,title,event_date,event_time,place,status,notes,created_at,updated_at FROM calendar_events WHERE tenant_id = ? ORDER BY event_date,event_time LIMIT 500").bind(tenantId).all();
+  return json({ events: result.results || [] });
+}
+async function createCalendarEvent(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title || title.length > 200) return json({ error: "event_title_required" }, 400);
+  const fields = ["client_id","job_id","event_date","event_time","place","status","notes"], values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "notes" ? 5000 : 500;
+    if (value === undefined || value === null || value === "") values[field] = null;
+    else if (typeof value !== "string" || value.length > max) return json({ error: "invalid_event_field", field }, 400);
+    else values[field] = value.trim() || null;
+  }
+  if (values.client_id) {
+    const linked = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.client_id).first();
+    if (!linked) return json({ error: "client_not_found" }, 404);
+  }
+  if (values.job_id) {
+    const linked = await env.DB.prepare("SELECT id,client_id FROM jobs WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.job_id).first();
+    if (!linked) return json({ error: "job_not_found" }, 404);
+    if (values.client_id && linked.client_id && values.client_id !== linked.client_id) return json({ error: "event_client_job_mismatch" }, 400);
+    if (!values.client_id && linked.client_id) values.client_id = linked.client_id;
+  }
+  const id = crypto.randomUUID(), auditId = crypto.randomUUID(), now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO calendar_events (tenant_id,id,client_id,job_id,title,event_date,event_time,place,status,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(tenantId,id,values.client_id,values.job_id,title,values.event_date,values.event_time,values.place,values.status,values.notes,now,now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'calendar_event.created','calendar_event',?,'{}',?)")
+        .bind(auditId,tenantId,user.id,id,now)
+    ]);
+  } catch { return json({ error: "event_creation_failed" }, 500); }
+  return json({ event: { id,title,...values,created_at:now,updated_at:now } }, 201);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -666,7 +801,7 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses)(?:\/([^/]+))?)?$/);
+            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses|inbound-requests|communications|calendar-events)(?:\/([^/]+))?)?$/);
             if (!match) {
               response = json({ error: "not_found" }, 404);
             } else {
@@ -711,6 +846,18 @@ export default {
                   response = await listExpenses(session.user, tenantId, env);
                 } else if (match[2] === "expenses" && request.method === "POST") {
                   response = await createExpense(session.user, tenantId, env, request);
+                } else if (match[2] === "inbound-requests" && request.method === "GET") {
+                  response = await listInboundRequests(session.user, tenantId, env);
+                } else if (match[2] === "inbound-requests" && request.method === "POST") {
+                  response = await createInboundRequest(session.user, tenantId, env, request);
+                } else if (match[2] === "communications" && request.method === "GET") {
+                  response = await listCommunications(session.user, tenantId, env);
+                } else if (match[2] === "communications" && request.method === "POST") {
+                  response = await createCommunication(session.user, tenantId, env, request);
+                } else if (match[2] === "calendar-events" && request.method === "GET") {
+                  response = await listCalendarEvents(session.user, tenantId, env);
+                } else if (match[2] === "calendar-events" && request.method === "POST") {
+                  response = await createCalendarEvent(session.user, tenantId, env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
