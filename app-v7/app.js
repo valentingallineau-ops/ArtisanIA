@@ -486,5 +486,5 @@
   $("#save-record-button").addEventListener("click", saveRecord);
   $("#record-form").addEventListener("submit", event => event.preventDefault());
 
-  loadSession().catch(() => showLogin());
+  loadSession().catch(error => showLogin(error.message.includes("session") ? "" : error.message));
 })();
