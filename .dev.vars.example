@@ -2,3 +2,5 @@
 # Generate random values locally; never commit the real .dev.vars file.
 BETTER_AUTH_SECRET=replace-with-a-random-secret-at-least-32-characters
 LOCAL_MIGRATION_TOKEN=replace-with-a-long-random-local-only-token
+# Local integration tests only; never enable on a remote environment.
+AUTH_TEST_MODE=false
