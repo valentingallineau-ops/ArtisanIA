@@ -5,14 +5,10 @@ const token = process.env.LOCAL_MIGRATION_TOKEN;
 if (!token) throw new Error("LOCAL_MIGRATION_TOKEN is required for the local-only test.");
 
 function startWrangler(config, port) {
-  const child = spawn("npx", [
+  return spawn("npx", [
     "wrangler", "dev", "--config", config, "--local",
     "--ip", "127.0.0.1", "--port", String(port)
-  ], {
-    stdio: "ignore",
-    env: process.env
-  });
-  return child;
+  ], { stdio: "ignore", env: process.env });
 }
 
 async function waitForServer(url, child) {
@@ -31,20 +27,29 @@ async function waitForServer(url, child) {
   throw new Error("Timed out while waiting for the local Wrangler server.");
 }
 
-const migrator = startWrangler("wrangler.auth-migrate.jsonc", 8790);
-try {
-  await waitForServer("http://127.0.0.1:8790/", migrator);
-
-  const migration = await fetch("http://127.0.0.1:8790/", {
+async function migrate(url) {
+  const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` }
   });
-  assert.equal(migration.status, 200, "Better Auth D1 migration must succeed.");
-  const migrationResult = await migration.json();
-  assert.equal(migrationResult.ok, true);
-  assert.equal(migrationResult.migrationMode, "local-only");
-  assert.ok(migrationResult.createdTables + migrationResult.addedColumns >= 0);
-  console.log("Better Auth D1 migration passed:", migrationResult);
+  assert.equal(response.status, 200, "Better Auth D1 migration must succeed.");
+  return response.json();
+}
+
+const migrator = startWrangler("wrangler.auth-migrate.jsonc", 8790);
+try {
+  const migrationUrl = "http://127.0.0.1:8790/";
+  await waitForServer(migrationUrl, migrator);
+
+  const first = await migrate(migrationUrl);
+  assert.equal(first.ok, true);
+  assert.equal(first.migrationMode, "local-only");
+  assert.ok(first.createdTables >= 4, "A fresh local D1 database must receive Better Auth core tables.");
+
+  const second = await migrate(migrationUrl);
+  assert.equal(second.createdTables, 0, "A second migration run must not recreate tables.");
+  assert.equal(second.addedColumns, 0, "A second migration run must not add duplicate columns.");
+  console.log("Better Auth D1 migration passed:", { first, second });
 } finally {
   migrator.kill("SIGTERM");
 }
