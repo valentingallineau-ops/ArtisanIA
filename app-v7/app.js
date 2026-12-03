@@ -428,6 +428,42 @@
     }
   }
 
+  const localSignupToggle = $("#local-signup-toggle");
+  const localSignupForm = $("#local-signup-form");
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) localSignupToggle.hidden = false;
+  localSignupToggle.addEventListener("click", () => {
+    localSignupForm.hidden = !localSignupForm.hidden;
+    if (!localSignupForm.hidden) localSignupForm.elements.name.focus();
+  });
+  localSignupForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const password = form.elements.password.value;
+    if (password !== form.elements.password_confirm.value) {
+      showMessage($("#local-signup-message"), "Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    showMessage($("#local-signup-message"), "");
+    try {
+      await api("/api/auth/sign-up/email", {
+        method: "POST",
+        body: {
+          name: form.elements.name.value.trim(),
+          email: form.elements.email.value.trim(),
+          password
+        }
+      });
+      form.reset();
+      showMessage($("#local-signup-message"), "Compte créé. Copiez le lien AUTH_TEST_VERIFICATION affiché dans le terminal du Worker local, ouvrez-le, puis revenez vous connecter.", true);
+    } catch (error) {
+      showMessage($("#local-signup-message"), error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("#login-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
