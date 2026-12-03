@@ -60,6 +60,8 @@ input::placeholder, textarea::placeholder { color: #a0aabb; }
 .signup-notice { padding: 14px; border: 1px solid #e8edf3; border-radius: 10px; background: #fafbfd; }
 .signup-notice strong { color: #34445d; font-size: 12px; }
 .signup-notice p { margin: 6px 0 0; color: #78859a; font-size: 11px; line-height: 1.5; }
+.local-signup-toggle { margin-top: 14px; }
+.local-signup-form { margin-top: 14px; padding-top: 15px; border-top: 1px solid #edf0f4; }
 .small-note { margin: 20px 0 0; color: #a0aabb; font-size: 10px; line-height: 1.5; text-align: center; }
 .onboarding-layout { min-height: calc(100vh - 130px); display: grid; place-items: center; padding: 40px 20px; }
 .onboarding-card { width: min(520px,100%); }
