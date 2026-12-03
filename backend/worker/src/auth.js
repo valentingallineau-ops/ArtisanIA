@@ -11,6 +11,22 @@ const TRUSTED_ORIGINS = [
   "https://admin.artisania.fr"
 ];
 
+async function sendVerificationEmail(env, { user, url }) {
+  // A test inbox exists only inside the local Wrangler runtime. It is never
+  // enabled by the normal API config or by a remote deployment.
+  if (env.APP_ENV === "local" && env.AUTH_TEST_MODE === "true") {
+    console.log("AUTH_TEST_VERIFICATION " + JSON.stringify({
+      email: user.email,
+      url
+    }));
+    return;
+  }
+
+  // Do not silently pretend that a real email was sent. Public sign-up stays
+  // disabled until a real delivery provider has been configured and tested.
+  throw new Error("EMAIL_DELIVERY_NOT_CONFIGURED");
+}
+
 /**
  * Build the auth instance per request: Workers must not retain a D1-backed
  * connection/client across requests. No secret is hard-coded or committed.
@@ -29,6 +45,13 @@ export function createAuth(env) {
       enabled: true,
       requireEmailVerification: true,
       autoSignIn: false
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: false,
+      autoSignInAfterVerification: false,
+      expiresIn: 60 * 60,
+      sendVerificationEmail: async (data) => sendVerificationEmail(env, data)
     },
     advanced: {
       database: {
