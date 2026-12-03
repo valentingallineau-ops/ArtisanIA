@@ -333,6 +333,9 @@ const { chromium } = require('playwright');
         if (!signedIn) return respond(401, { error: "authentication_required" });
         return respond(200, { user: { id: "user-demo", name: "Test Artisan", email: "artisan@example.invalid" }, memberships: [] });
       }
+      if (url.pathname === "/api/auth/sign-up/email" && request.method() === "POST") {
+        return respond(503, { error: "signups_disabled" });
+      }
       if (url.pathname === "/api/auth/sign-in/email" && request.method() === "POST") {
         signedIn = true;
         return respond(200, { token: "mock-session" });
@@ -359,6 +362,17 @@ const { chromium } = require('playwright');
     await appV7Page.goto("http://127.0.0.1:4173/app-v7/", { waitUntil: "domcontentloaded" });
     await appV7Page.locator("#login-form").waitFor();
     assert.equal(await appV7Page.locator("#workspace-view").isVisible(), false);
+    assert.equal(await appV7Page.locator("#local-signup-toggle").isVisible(), true);
+    await appV7Page.locator("#local-signup-toggle").click();
+    await appV7Page.locator('#local-signup-form [name="name"]').fill("Artisan de test");
+    await appV7Page.locator('#local-signup-form [name="email"]').fill("new-artisan@example.invalid");
+    await appV7Page.locator('#local-signup-form [name="password"]').fill("Test-password-2026!");
+    await appV7Page.locator('#local-signup-form [name="password_confirm"]').fill("Different-password!");
+    await appV7Page.locator('#local-signup-form button[type="submit"]').click();
+    await appV7Page.getByText("Les deux mots de passe ne correspondent pas.").waitFor();
+    await appV7Page.locator('#local-signup-form [name="password_confirm"]').fill("Test-password-2026!");
+    await appV7Page.locator('#local-signup-form button[type="submit"]').click();
+    await appV7Page.getByText("Les inscriptions sont fermées pendant cette phase de test.").waitFor();
     await appV7Page.locator('#login-form [name="email"]').fill("artisan@example.invalid");
     await appV7Page.locator('#login-form [name="password"]').fill("Test-password-2026!");
     await appV7Page.locator('#login-form button[type="submit"]').click();
