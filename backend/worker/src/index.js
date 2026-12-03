@@ -1079,7 +1079,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    const publicWidgetMatch = url.pathname.match(/^\\/api\\/public\\/widget\\/([a-f0-9]{64})\\/requests$/i);
+    const publicWidgetMatch = url.pathname.match(/^\/api\/public\/widget\/([a-f0-9]{64})\/requests$/i);
     if (publicWidgetMatch) {
       if (request.method !== "OPTIONS" && request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
       try {
