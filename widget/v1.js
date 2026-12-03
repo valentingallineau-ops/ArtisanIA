@@ -24,7 +24,7 @@
     host.setAttribute("data-artisania-widget-root", widgetId);
     document.body.appendChild(host);
     const shadow = host.attachShadow({ mode: "open" });
-    shadow.innerHTML = \`
+    shadow.innerHTML = `
       <style>
         :host { all: initial; color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
         *, *::before, *::after { box-sizing: border-box; }
@@ -115,7 +115,7 @@
         </form>
         <p class="footer">Formulaire sécurisé · Aucun paiement demandé</p>
       </section>
-    \`;
+    `;
 
     const launcher = shadow.querySelector(".launcher");
     const panel = shadow.querySelector(".panel");
