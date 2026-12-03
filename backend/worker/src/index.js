@@ -216,6 +216,65 @@ async function createClient(user, tenantId, env, request) {
   }, 201);
 }
 
+async function listProspects(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare(
+    `SELECT id, name, phone, email, origin, need, status, next_contact_at, notes, created_at, updated_at
+       FROM prospects
+      WHERE tenant_id = ? AND archived_at IS NULL
+      ORDER BY updated_at DESC
+      LIMIT 500`
+  ).bind(tenantId).all();
+  return json({ prospects: result.results || [] });
+}
+
+async function createProspect(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 160) return json({ error: "prospect_name_required" }, 400);
+
+  const fields = ["phone", "email", "origin", "need", "status", "next_contact_at", "notes"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const maxLength = field === "notes" || field === "need" ? 5000 : 500;
+    if (value === undefined || value === null || value === "") {
+      values[field] = null;
+    } else if (typeof value !== "string" || value.length > maxLength) {
+      return json({ error: "invalid_prospect_field", field }, 400);
+    } else {
+      values[field] = value.trim() || null;
+    }
+  }
+
+  const id = crypto.randomUUID();
+  const auditId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO prospects (tenant_id, id, name, phone, email, origin, need, status, next_contact_at, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(tenantId, id, name, values.phone, values.email, values.origin, values.need, values.status, values.next_contact_at, values.notes, now, now),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'prospect.created', 'prospect', ?, '{}', ?)"
+      ).bind(auditId, tenantId, user.id, id, now)
+    ]);
+  } catch {
+    return json({ error: "prospect_creation_failed" }, 500);
+  }
+
+  return json({ prospect: { id, name, ...values, created_at: now, updated_at: now } }, 201);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -267,7 +326,7 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients))?$/);
+            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects))?$/);
             if (!match) {
               response = json({ error: "not_found" }, 404);
             } else {
@@ -281,6 +340,10 @@ export default {
                   response = await listClients(session.user, tenantId, env);
                 } else if (match[2] === "clients" && request.method === "POST") {
                   response = await createClient(session.user, tenantId, env, request);
+                } else if (match[2] === "prospects" && request.method === "GET") {
+                  response = await listProspects(session.user, tenantId, env);
+                } else if (match[2] === "prospects" && request.method === "POST") {
+                  response = await createProspect(session.user, tenantId, env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
