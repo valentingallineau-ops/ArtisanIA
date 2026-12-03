@@ -378,7 +378,7 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects))?$/);
+            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects)(?:\/([^/]+))?)?$/);
             if (!match) {
               response = json({ error: "not_found" }, 404);
             } else {
