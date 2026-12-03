@@ -1,11 +1,11 @@
 # ArtisanIA V7 — console d'administration de plateforme
 
 Date : 3 décembre 2026  
-Statut : prototype local ; accès protégé côté API, non déployé.
+Statut : prototype local avec interface `admin-v7/` et API protégée côté serveur ; non déployé.
 
 ## 1. Séparation des rôles
 
-La console `admin-v7/` est distincte de l'espace artisan `app-v7/`.
+La console `admin-v7/` est distincte de l'espace artisan `app-v7/`. Elle affiche un tableau de bord, une liste d'entreprises et le journal d'audit.
 
 - `platform_admin` : lecture globale, suspension/réactivation des entreprises, consultation du journal d'activité.
 - `support` : lecture globale uniquement.
@@ -44,9 +44,9 @@ Cette commande ne doit être utilisée que sur la base locale jetable. Ne donne 
 
 Le test d'intégration D1 vérifie :
 - qu'un compte ordinaire reçoit 403 ;
-- qu'un rôle de plateforme attribué côté base permet l'accès ;
+- qu'un rôle `platform_admin` attribué côté base permet l'accès ;
+- qu'un rôle `support` permet la lecture mais pas la modification ;
 - que les statistiques et la liste des entreprises sont accessibles ;
-- que les comptes `support`/ordinaires ne peuvent pas modifier le statut ;
 - qu'un `platform_admin` peut suspendre puis réactiver une entreprise ;
 - que le changement produit une entrée d'audit.
 

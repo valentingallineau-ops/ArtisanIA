@@ -197,6 +197,10 @@ try {
   const profileA = await meA.json();
   assert.equal(profileA.user.email, userA.email);
   assert.deepEqual(profileA.memberships, []);
+  const meB = await http(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieB } });
+  assert.equal(meB.status, 200);
+  const profileB = await meB.json();
+  assert.equal(profileB.user.email, userB.email);
 
   console.log("auth-test: creating first tenant");
   const tenantAResponse = await http(`${baseUrl}/api/v1/tenants`, {
@@ -225,9 +229,18 @@ try {
   assert.match(profileA.user.id, /^[0-9a-f-]{36}$/i, "The authenticated user must have a server-generated UUID.");
   executeLocalSql("INSERT INTO platform_roles(user_id,role,granted_by_user_id,created_at) VALUES ('" +
     profileA.user.id + "','platform_admin',NULL,'" + nowForRole + "')");
+  executeLocalSql("INSERT INTO platform_roles(user_id,role,granted_by_user_id,created_at) VALUES ('" +
+    profileB.user.id + "','support',NULL,'" + nowForRole + "')");
   const platformMe = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieA } });
   assert.equal(platformMe.status, 200);
   assert.equal((await platformMe.json()).role, "platform_admin");
+  const supportMe = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieB } });
+  assert.equal(supportMe.status, 200);
+  assert.equal((await supportMe.json()).role, "support");
+  const supportOverview = await http(baseUrl + "/api/v1/platform/overview", { headers: { Cookie: cookieB } });
+  assert.equal(supportOverview.status, 200, "Support may consult platform overview.");
+  const supportTenants = await http(baseUrl + "/api/v1/platform/tenants", { headers: { Cookie: cookieB } });
+  assert.equal(supportTenants.status, 200, "Support may consult the tenant list.");
   const platformOverview = await http(baseUrl + "/api/v1/platform/overview", { headers: { Cookie: cookieA } });
   assert.equal(platformOverview.status, 200);
   assert.equal((await platformOverview.json()).overview.tenants, 2);
@@ -255,7 +268,7 @@ try {
   const platformAudit = await http(baseUrl + "/api/v1/platform/audit-events", { headers: { Cookie: cookieA } });
   assert.equal(platformAudit.status, 200);
   assert.ok((await platformAudit.json()).events.some(event => event.action === "platform.tenant_status_changed"));
-  executeLocalSql("DELETE FROM platform_roles WHERE user_id = '" + userA.id + "'");
+  executeLocalSql("DELETE FROM platform_roles WHERE user_id IN ('" + profileA.user.id + "','" + profileB.user.id + "')");
 
   const listA = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieA } });
   const listB = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieB } });

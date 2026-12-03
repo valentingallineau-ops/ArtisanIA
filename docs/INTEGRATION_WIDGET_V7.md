@@ -9,7 +9,7 @@ Le widget est un petit composant JavaScript autonome. Il crée son interface dan
 
 ## 2. Extrait d'intégration cible
 
-Après activation d'une installation dans l'application ArtisanIA, le propriétaire pourra copier un extrait de ce type :
+Après activation d'une installation dans l'application artisan `app-v7/`, le propriétaire peut copier un extrait local de ce type. Le snippet de production ne doit être utilisé qu'après hébergement du script et de l'API sur leurs domaines définitifs :
 
 ```html
 <script
@@ -51,6 +51,6 @@ Dans la configuration de l'installation de test, l'origine autorisée doit être
 
 - Héberger le fichier `widget/v1.js` sur le domaine statique définitif.
 - Configurer le domaine API et CORS en production.
-- Ajouter l'écran de configuration et le bouton de copie du snippet dans l'application artisan.
+- Tester l'écran de configuration et le snippet sur plusieurs CMS et constructeurs de sites, notamment sur mobile.
 - Tester sur plusieurs CMS et constructeurs de sites, notamment sur mobile.
 - Faire valider les textes de confidentialité et les obligations d'information avant toute collecte réelle.

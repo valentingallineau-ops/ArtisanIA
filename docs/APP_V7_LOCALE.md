@@ -14,7 +14,7 @@ Le dossier `app-v7/` contient une première interface privée :
 - premières créations de clients, prospects, chantiers, tâches, événements et fournisseurs ;
 - configuration des installations du widget, activation/désactivation et copie d'un snippet de test local.
 
-Les données sont enregistrées dans la base D1 locale via l'API. Cette interface n'est pas encore reliée aux données locales V1–V6 : aucune migration ni suppression de données n'est effectuée.
+Les données sont enregistrées dans la base D1 locale via l'API. Les origines de développement `localhost:8000` et `127.0.0.1:8000` sont autorisées pour servir l'interface avec Python. Cette interface n'est pas encore reliée aux données locales V1–V6 : aucune migration ni suppression de données n'est effectuée.
 
 ## 2. Préparer l'environnement (Windows)
 
@@ -72,15 +72,20 @@ Cette boîte mail est simulée : aucun vrai email n'est envoyé. Le lien de vér
 
 Le fichier `wrangler.auth-test.jsonc` autorise les inscriptions pour les tests locaux. **Ne l'utilise jamais pour un déploiement distant.** La configuration normale `wrangler.jsonc` garde les inscriptions désactivées.
 
-## 5. Limites actuelles
+## 5. Autres interfaces locales
+
+- Site de présentation : `http://127.0.0.1:8000/site-v7/`.
+- Console de plateforme : `http://127.0.0.1:8000/admin-v7/`. Elle refuse les comptes sans rôle plateforme ; l'attribution du rôle reste une opération réservée.
+
+## 6. Limites actuelles
 
 - Pas de récupération de mot de passe ni de véritable fournisseur d'email.
 - Pas de déploiement Cloudflare, domaine, compte payant ou ressource distante configurés.
 - Les modules et champs sont raccordés progressivement ; certains écrans sont encore en lecture seule.
 - Pas de synchronisation avec les données locales V1–V6 tant que l'écran de prévisualisation et la procédure de migration non destructive ne sont pas terminés.
-- L'écran d'administration de la plateforme n'est pas encore construit.
+- Le site de présentation `site-v7/` et la console privée `admin-v7/` disposent d'un premier prototype local. Les deux restent séparés de la production.
 - Les textes légaux, la politique de confidentialité et la conservation des données doivent être validés avant toute bêta réelle.
 
-## 6. Règle de sécurité
+## 7. Règle de sécurité
 
 Les données de ce test doivent être fictives. L'API vérifie les sessions et les adhésions côté serveur ; le navigateur ne peut pas choisir librement une entreprise à laquelle il n'appartient pas. La configuration locale de test ne doit jamais être utilisée comme configuration de production.

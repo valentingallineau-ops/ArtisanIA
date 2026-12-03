@@ -18,8 +18,8 @@ La production actuelle sur GitHub Pages et les données locales V1–V6 restent 
 ## 2. Espaces et domaines cibles
 
 - Site public : `artisania.fr` — présentation, aide et inscription.
-- Application artisan : `app.artisania.fr` — espace de travail connecté. Le premier shell de connexion et d'espace entreprise est prototypé dans `app-v7/` ; il reste séparé de l'application V1–V6 jusqu'à validation de la migration.
-- Administration : `admin.artisania.fr` — console privée.
+- Application artisan : `app.artisania.fr` — espace de travail connecté. Le shell de connexion, l'espace entreprise et les premiers modules connectés sont prototypés dans `app-v7/` ; ils restent séparés de l'application V1–V6 jusqu'à validation de la migration.
+- Administration : `admin.artisania.fr` — console privée prototypée dans `admin-v7/`, avec lecture globale et actions de statut réservées au rôle `platform_admin`.
 - API : `api.artisania.fr` — authentification, données métier, widget.
 
 Ces domaines sont des cibles de conception. Aucun domaine n'est acheté ni configuré ; ils devront être confirmés avant mise en production.
@@ -138,7 +138,7 @@ Les rôles plateforme ne peuvent pas être attribués par une route publique ou 
 - Les accusés de réception et réponses sont des brouillons tant qu'un envoi réel n'est pas configuré, autorisé et validé.
 - Les intégrations email et téléphone viennent après le widget et nécessitent une étude séparée.
 
-Prototype local réalisé : routes de gestion des installations, statut désactivé par défaut, origines autorisées, réception publique, rattachement CRM, brouillon d'accusé de réception et protections anti-abus. Le script visuel à intégrer sur le site et l'écran de configuration restent à construire. Voir [API du widget public](API_WIDGET_PUBLIC_V7.md).
+Prototype local réalisé : routes de gestion des installations, statut désactivé par défaut, origines autorisées, réception publique, rattachement CRM, brouillon d'accusé de réception et protections anti-abus. Le composant visuel est dans `widget/v1.js` ; l'écran artisan permet de créer/activer une installation et de copier le snippet local. Le test sur CMS réels, la revue de confidentialité et le déploiement restent à faire. Voir [API du widget public](API_WIDGET_PUBLIC_V7.md).
 
 ## 9. Documents et stockage
 
@@ -187,19 +187,19 @@ Les tests V7 utilisent exclusivement des données fictives jusqu'à validation d
 Terminée : architecture, étude d'hébergement, inventaire et dictionnaire des données.
 
 ### Phase 1 — socle de base
-En cours : schéma D1 initial, clés tenant-scoped, tests de contraintes et modèle de migrations.
+Prototype local réalisé : schéma D1 initial, clés tenant-scoped, tests de contraintes et plan de migration.
 
 ### Phase 2 — API et authentification
-À faire : Worker local, interfaces d'accès, Better Auth et tests d'autorisation.
+Prototype local réalisé : Worker, Better Auth, migrations locales, routes privées et tests d'autorisation. Le fournisseur d'email réel, la récupération de compte et la configuration de production restent à faire.
 
 ### Phase 3 — application connectée
-À faire : module pilote clients/prospects, synchronisation entre appareils, puis migration progressive des autres modules.
+En cours : shell artisan, espace entreprise, premières listes/créations cloud et widget. La synchronisation multi-appareils réelle et la migration V1–V6 restent à terminer.
 
 ### Phase 4 — console d'administration
-À faire : gestion des comptes, entreprises, états, offres et abonnements sans accès implicite aux données métier.
+Premier prototype réalisé : tableau de bord, liste d'entreprises, journal d'audit et suspension/réactivation protégées côté serveur. Gestion avancée des comptes, offres et abonnements à venir.
 
 ### Phase 5 — widget et agent connecté
-À faire : installation sur site artisan, origines autorisées, réception sécurisée et notifications.
+Prototype local réalisé : configuration, activation, snippet, réception sécurisée et rattachement CRM. Tests CMS/mobile, notifications et déploiement restent à faire.
 
 ### Phase 6 — bêta privée
 À faire : tests sécurité, sauvegardes/restauration, confidentialité, performance et coût réel.

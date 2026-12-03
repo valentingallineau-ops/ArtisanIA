@@ -2,7 +2,7 @@
 
 Date : 3 décembre 2026  
 Branche : `platform/v7-cloud-foundation`  
-Statut : API prototype locale, non déployée. Le script d'intégration visuel et son interface de configuration restent à construire.
+Statut : API et composant visuel prototype local, non déployés. Le script `widget/v1.js` et l'interface de configuration `app-v7/` existent ; l'hébergement et la validation avant bêta restent à faire.
 
 ## 1. Parcours
 
@@ -90,7 +90,7 @@ La migration `0003_widget_rate_limits.sql` crée les compteurs de limitation ten
 
 ## 7. Limites avant utilisation réelle
 
-- Le composant visuel embarquable et le snippet à copier sur le site de l'artisan ne sont pas encore livrés.
+- Le composant visuel embarquable et la copie du snippet sont présents dans le prototype local ; ils ne sont pas hébergés sur un domaine public.
 - Aucun domaine de production ni compte Cloudflare n'est configuré.
 - Aucun email ou SMS n'est envoyé ; aucun calendrier externe n'est connecté.
 - Les textes d'information, la politique de confidentialité et les durées de conservation doivent être validés avant une bêta avec de vraies demandes.
