@@ -451,6 +451,18 @@ try {
   assert.equal(updatedCommunication.status, 200);
   assert.equal((await updatedCommunication.json()).communication.follow_up_done, 1);
 
+
+  const convertedProspectResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects/${prospectA.id}/convert`, {
+    method: "POST",
+    headers: { Cookie: cookieA }
+  });
+  assert.equal(convertedProspectResponse.status, 201);
+  const convertedClient = (await convertedProspectResponse.json()).client;
+  assert.equal(convertedClient.name, prospectA.name);
+  assert.match(convertedClient.notes, /Converti depuis le prospect/);
+  const prospectsAfterConversion = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieA } });
+  assert.ok(!(await prospectsAfterConversion.json()).prospects.some(item => item.id === prospectA.id));
+
   const communicationList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications`, { headers: { Cookie: cookieA } });
   assert.deepEqual((await communicationList.json()).communications.map(item => item.id), [communicationA.id]);
 
