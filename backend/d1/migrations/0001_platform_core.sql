@@ -4,8 +4,6 @@
 -- Every business table is tenant-scoped. Composite foreign keys prevent cross-tenant links.
 -- Never run this against production without a reviewed migration and verified backup.
 
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
