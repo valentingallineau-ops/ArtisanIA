@@ -75,7 +75,7 @@ async function stopWrangler(child) {
 
 async function waitForServer(url, child) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (child.exitCode !== null) throw new Error("Wrangler exited before the local server became ready.");
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Wrangler exited before the local server became ready (${child.exitCode ?? child.signalCode}).`);
     try {
       const response = await http(url);
       if (response.status < 500) return;
