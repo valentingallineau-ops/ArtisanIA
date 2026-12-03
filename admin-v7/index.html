@@ -17,7 +17,7 @@
   <main>
     <section id="login-view" class="login-layout">
       <div class="intro"><p class="eyebrow">Administration interne</p><h1>La plateforme,<br><span>sous contrôle.</span></h1><p>Cette console est réservée aux rôles de plateforme. Les droits sont vérifiés par l'API, pas seulement par l'interface.</p><div class="security-note"><strong>Accès protégé côté serveur</strong><span>Un compte artisan ordinaire ne peut pas accéder aux données d'administration.</span></div></div>
-      <form id="login-form" class="login-card">
+      <form id="admin-login-form" class="login-card">
         <p class="eyebrow">Console privée</p><h2>Se connecter</h2>
         <label>Email<input name="email" type="email" autocomplete="username" required></label>
         <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
@@ -26,14 +26,14 @@
         <small>Les rôles plateforme sont attribués séparément. Une inscription artisan ne donne aucun droit administrateur.</small>
       </form>
     </section>
-    <section id="denied-view" class="denied-card" hidden>
+    <section id="admin-denied" class="denied-card" hidden>
       <p class="eyebrow">Accès refusé</p><h1>Cette console n'est pas accessible avec ce compte.</h1><p>Seuls les rôles plateforme autorisés peuvent consulter ces informations.</p><button id="denied-logout" class="button quiet" type="button">Se déconnecter</button>
     </section>
-    <section id="dashboard" hidden>
+    <section id="admin-dashboard" hidden>
       <div class="page-heading"><div><p class="eyebrow">VUE PLATEFORME</p><h1>Administration</h1><p id="role-label">Session vérifiée</p></div><span class="secure">API protégée</span></div>
       <p id="dashboard-message" class="message" role="status" aria-live="polite"></p>
       <div class="stats">
-        <article><span>Entreprises</span><strong id="stat-tenants">—</strong></article>
+        <article><span>Entreprises</span><strong id="admin-stat-tenants">—</strong></article>
         <article><span>Utilisateurs actifs</span><strong id="stat-users">—</strong></article>
         <article><span>Demandes entrantes</span><strong id="stat-requests">—</strong></article>
         <article><span>Abonnements actifs</span><strong id="stat-subscriptions">—</strong></article>

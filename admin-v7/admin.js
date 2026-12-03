@@ -31,8 +31,8 @@
   }
   function show(view) {
     $("#login-view").hidden = view !== "login";
-    $("#denied-view").hidden = view !== "denied";
-    $("#dashboard").hidden = view !== "dashboard";
+    $("#admin-denied").hidden = view !== "denied";
+    $("#admin-dashboard").hidden = view !== "dashboard";
     $("#logout").hidden = view === "login";
     $("#session-state").textContent = view === "dashboard" ? "Session active" : "Accès sécurisé";
   }
@@ -86,7 +86,7 @@
       api("/api/v1/platform/audit-events")
     ]);
     const overview = results[0].overview || {};
-    $("#stat-tenants").textContent = overview.tenants ?? 0;
+    $("#admin-stat-tenants").textContent = overview.tenants ?? 0;
     $("#stat-users").textContent = overview.active_users ?? 0;
     $("#stat-requests").textContent = overview.inbound_requests ?? 0;
     $("#stat-subscriptions").textContent = overview.active_subscriptions ?? 0;
@@ -119,7 +119,7 @@
       else { show("login"); message($("#login-message"), error.message); }
     }
   }
-  $("#login-form").addEventListener("submit", async event => {
+  $("#admin-login-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget, button = form.querySelector("button[type=submit]");
     button.disabled = true; message($("#login-message"), "");
