@@ -16,6 +16,7 @@ on:
       - 'quality-v5.5.js'
       - 'sw.js'
       - 'manifest.webmanifest'
+      - 'assets/**'
       - 'tests/**'
       - '.github/workflows/check-package.yml'
 
@@ -51,7 +52,7 @@ jobs:
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V5-complete.zip index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js
+        run: zip ArtisanIA-V5-complete.zip index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js
       - uses: actions/upload-artifact@v4
         with:
           name: ArtisanIA-V5-complete
