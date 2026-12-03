@@ -222,8 +222,9 @@ try {
   const noPlatformRole = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieB } });
   assert.equal(noPlatformRole.status, 403, "Ordinary artisan accounts must not enter the platform console.");
   const nowForRole = new Date().toISOString();
+  assert.match(profileA.user.id, /^[0-9a-f-]{36}$/i, "The authenticated user must have a server-generated UUID.");
   executeLocalSql("INSERT INTO platform_roles(user_id,role,granted_by_user_id,created_at) VALUES ('" +
-    userA.id + "','platform_admin',NULL,'" + nowForRole + "')");
+    profileA.user.id + "','platform_admin',NULL,'" + nowForRole + "')");
   const platformMe = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieA } });
   assert.equal(platformMe.status, 200);
   assert.equal((await platformMe.json()).role, "platform_admin");
