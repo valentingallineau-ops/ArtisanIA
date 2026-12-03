@@ -119,6 +119,28 @@ const { chromium } = require("playwright");
     await page.locator('#dialog-fields [name="body"]').fill("Le client souhaite recevoir une proposition.");
     await page.locator("#save-record-button").click();
     await page.getByText("Appel de suivi V7", { exact: true }).waitFor();
+    await page.locator('[data-view="migration"]').click();
+    await page.locator("#migration-file").setInputFiles({
+      name: "sauvegarde-v6.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({
+        version: 6,
+        clients: [{ name: "Client A" }, { name: "Client B" }],
+        prospects: [{ name: "Prospect A" }],
+        jobs: [{ title: "Chantier A" }],
+        invoices: [{ invoice_number: "FA-001" }],
+        expenses: [{ title: "Achat A" }],
+        communications: [{ subject: "Appel A" }],
+        purchaseLists: [{ name: "Liste A" }, { name: "Liste B" }],
+        purchaseOrders: [{ name: "Commande A" }],
+        company: { name: "Atelier de test" },
+        prices: [{ label: "Main d'œuvre" }]
+      }))
+    });
+    await page.getByText("Aperçu local prêt. Rien n'a été envoyé.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#migration-count-clients").textContent(), "2");
+    assert.equal(await page.locator("#migration-count-purchaseLists").textContent(), "2");
+    assert.equal(await page.locator("#migration-total").textContent(), "11");
     await page.locator('[data-view="widget-installations"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="label"]').fill("Site atelier");

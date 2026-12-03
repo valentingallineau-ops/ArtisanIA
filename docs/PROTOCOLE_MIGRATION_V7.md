@@ -106,3 +106,9 @@ Après transfert, comparer les compteurs source/destination et vérifier les rel
 - tests multi-tenant prouvant qu'un tenant ne peut lire ni écrire les données d'un autre.
 
 **Aucune de ces étapes de conception n'autorise à elle seule une migration réelle.**
+
+## Aperçu local V7
+
+L'espace artisan V7 contient un écran **Migration V1–V6** qui accepte un fichier JSON de sauvegarde et affiche uniquement les quantités par collection. Le fichier est lu dans le navigateur ; aucun contenu n'est envoyé à l'API, stocké dans D1 ou supprimé. Les fichiers originaux V4 éventuellement conservés dans IndexedDB restent à inventorier séparément.
+
+Cet aperçu n'est pas un import. Le futur parcours d'import doit encore ajouter la validation des champs, la détection des doublons et références orphelines, la correspondance des identifiants, une sauvegarde, une confirmation explicite, puis un import idempotent et vérifié.

@@ -99,6 +99,7 @@
           <button class="nav-link" type="button" data-view="invoices"><span>€</span>Factures</button>
           <button class="nav-link" type="button" data-view="expenses"><span>↘</span>Dépenses</button>
           <button class="nav-link" type="button" data-view="widget-installations"><span>⌘</span>Agent de contact</button>
+          <button class="nav-link" type="button" data-view="migration"><span>⇧</span>Migration V1–V6</button>
         </nav>
         <div class="sidebar-footer"><span class="status-dot"></span>Environnement de développement</div>
       </aside>
@@ -125,6 +126,33 @@
         <section id="resource-content" class="resource-content" hidden>
           <div class="resource-toolbar"><div><span id="resource-count" class="resource-count"></span></div><button id="create-record-button" class="button button-primary" type="button" hidden>+ Ajouter</button></div>
           <div id="record-list" class="record-grid"></div>
+        </section>
+        <section id="migration-content" class="migration-content" hidden>
+          <article class="panel-card migration-card">
+            <p class="eyebrow">Préparation sécurisée</p>
+            <h2>Prévisualiser une sauvegarde V1–V6</h2>
+            <p>Choisissez le fichier JSON exporté depuis votre ancienne application. ArtisanIA lit uniquement les noms de collections et leurs quantités pour préparer un aperçu.</p>
+            <label class="migration-upload">Sélectionner une sauvegarde JSON
+              <input id="migration-file" type="file" accept=".json,application/json">
+            </label>
+            <p id="migration-message" class="form-message" role="status" aria-live="polite"></p>
+            <div id="migration-summary" class="migration-summary" hidden>
+              <div class="migration-summary-head">
+                <div><span>Fichier analysé</span><strong id="migration-file-name">—</strong></div>
+                <div><span>Version détectée</span><strong id="migration-version">—</strong></div>
+                <div><span>Éléments repérés</span><strong id="migration-total">—</strong></div>
+              </div>
+              <div class="table-wrap">
+                <table class="migration-table">
+                  <thead><tr><th>Collection</th><th>Éléments</th></tr></thead>
+                  <tbody id="migration-table-body"></tbody>
+                  <tfoot><tr><th>Paramètres entreprise</th><td id="migration-count-company">0</td></tr><tr><th>Tarifs</th><td id="migration-count-prices">0</td></tr></tfoot>
+                </table>
+              </div>
+              <p class="migration-warning">Les fichiers originaux de Documents V4 peuvent être stockés séparément dans IndexedDB et ne pas apparaître dans cette sauvegarde JSON.</p>
+            </div>
+            <div class="migration-safety"><strong>Aucune migration n'est lancée ici.</strong><span>Ce contrôle ne transfère rien vers le cloud, ne modifie pas votre sauvegarde et ne supprime aucune donnée locale. L'import réel demandera une sauvegarde, un aperçu détaillé et votre confirmation explicite.</span></div>
+          </article>
         </section>
       </div>
     </section>

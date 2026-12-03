@@ -89,3 +89,8 @@ Le fichier `wrangler.auth-test.jsonc` autorise les inscriptions pour les tests l
 ## 7. Règle de sécurité
 
 Les données de ce test doivent être fictives. L'API vérifie les sessions et les adhésions côté serveur ; le navigateur ne peut pas choisir librement une entreprise à laquelle il n'appartient pas. La configuration locale de test ne doit jamais être utilisée comme configuration de production.
+
+
+## Aperçu de migration
+
+L'espace artisan comprend un écran Migration V1–V6 qui lit un fichier JSON dans le navigateur et affiche uniquement les quantités par collection. Il ne transfère pas le fichier et ne lance pas d'import. Les documents originaux V4 éventuellement conservés dans IndexedDB doivent être traités séparément.

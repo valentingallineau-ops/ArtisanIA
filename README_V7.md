@@ -96,3 +96,5 @@ Les tests Playwright sont exécutés dans GitHub Actions. Le Worker est uniqueme
 ## Règle de protection des données
 
 La migration V1–V6 doit rester progressive : aperçu, sauvegarde, confirmation explicite, import idempotent et aucune suppression automatique de la source locale. La branche de développement ne doit être fusionnée dans `main` ni déployée qu'après validation explicite.
+
+- Aperçu local d’une sauvegarde V1–V6, en lecture seule et sans transfert.

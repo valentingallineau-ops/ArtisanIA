@@ -278,15 +278,76 @@
     state.view = view;
     document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
     const overview = view === "overview";
+    const migration = view === "migration";
     $("#overview-content").hidden = !overview;
-    $("#resource-content").hidden = overview;
+    $("#resource-content").hidden = overview || migration;
+    $("#migration-content").hidden = !migration;
     const config = resources[view];
-    $("#view-title").textContent = overview ? "Vue d'ensemble" : config?.title || "Espace";
-    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : config?.description || "";
-    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : "GESTION DE L'ENTREPRISE";
+    $("#view-title").textContent = overview ? "Vue d'ensemble" : migration ? "Migration V1–V6" : config?.title || "Espace";
+    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : migration ? "Préparez vos données locales sans les transférer." : config?.description || "";
+    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : migration ? "PRÉPARER LA TRANSITION" : "GESTION DE L'ENTREPRISE";
     $("#create-record-button").hidden = !(config && config.fields);
     if (overview) return loadOverview();
+    if (migration) return;
     return loadResource(view);
+  }
+
+
+  async function previewMigrationFile(file) {
+    const message = $("#migration-message");
+    const summary = $("#migration-summary");
+    const rows = $("#migration-table-body");
+    summary.hidden = true;
+    rows.replaceChildren();
+    $("#migration-total").textContent = "—";
+    $("#migration-file-name").textContent = "";
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      showMessage(message, "Fichier trop volumineux pour cet aperçu (20 Mo maximum).");
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Le fichier ne contient pas une sauvegarde JSON reconnue.");
+      const source = parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) ? parsed.data : parsed;
+      const collections = [
+        { key: "clients", label: "Clients" }, { key: "prospects", label: "Prospects" },
+        { key: "jobs", label: "Chantiers" }, { key: "tasks", label: "Tâches" },
+        { key: "suppliers", label: "Fournisseurs" }, { key: "materials", label: "Matériaux" },
+        { key: "quotes", label: "Devis" }, { key: "invoices", label: "Factures" },
+        { key: "expenses", label: "Dépenses" }, { key: "purchaseLists", label: "Listes d'achat" },
+        { key: "purchaseOrders", label: "Commandes fournisseurs" }, { key: "communications", label: "Communications" },
+        { key: "bankTransactions", label: "Opérations bancaires" }, { key: "events", label: "Événements" },
+        { key: "notes", label: "Notes" }, { key: "documents", label: "Documents référencés" }
+      ];
+      let total = 0;
+      collections.forEach(item => {
+        const value = source[item.key];
+        const count = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
+        total += count;
+        const row = document.createElement("tr");
+        const label = document.createElement("td");
+        const number = document.createElement("td");
+        label.textContent = item.label;
+        number.id = "migration-count-" + item.key;
+        number.textContent = String(count);
+        row.append(label, number);
+        rows.appendChild(row);
+      });
+      const company = source.company && typeof source.company === "object" ? Object.keys(source.company).length : 0;
+      const prices = Array.isArray(source.prices) ? source.prices.length : source.prices && typeof source.prices === "object" ? Object.keys(source.prices).length : 0;
+      $("#migration-count-company").textContent = String(company ? 1 : 0);
+      $("#migration-count-prices").textContent = String(prices);
+      total += company ? 1 : 0;
+      total += prices;
+      $("#migration-total").textContent = String(total);
+      $("#migration-file-name").textContent = file.name;
+      $("#migration-version").textContent = String(source.version ?? source.v ?? "non précisée");
+      summary.hidden = false;
+      showMessage(message, "Aperçu local prêt. Rien n'a été envoyé.", true);
+    } catch (error) {
+      showMessage(message, error.message || "Impossible de lire ce fichier JSON.");
+    }
   }
 
   async function loadOverview() {
@@ -603,6 +664,7 @@
   document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
   $("#tenant-switcher").addEventListener("change", event => setTenant(event.target.value));
   $("#refresh-button").addEventListener("click", () => setView(state.view));
+  $("#migration-file").addEventListener("change", event => previewMigrationFile(event.currentTarget.files?.[0]));
   $("#create-record-button").addEventListener("click", async () => { await openCreateDialog(state.view); });
   $("#save-record-button").addEventListener("click", saveRecord);
   $("#record-form").addEventListener("submit", event => event.preventDefault());
