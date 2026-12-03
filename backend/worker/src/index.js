@@ -660,6 +660,49 @@ async function createInboundRequest(user, tenantId, env, request) {
   } catch { return json({ error: "inbound_request_creation_failed" }, 500); }
   return json({ request: { id,...values,source:values.source || "manual",name,message,status:values.status || "new",spam_state:"unchecked",created_at:now,updated_at:now } }, 201);
 }
+
+async function updateInboundRequest(user, tenantId, requestId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const allowed = ["client_id","prospect_id","priority","status","internal_note","acknowledgement_draft"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_inbound_request_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id,client_id,prospect_id FROM inbound_requests WHERE tenant_id = ? AND id = ? LIMIT 1").bind(tenantId,requestId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = ["internal_note","acknowledgement_draft"].includes(field) ? 5000 : 500;
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_inbound_field", field }, 400);
+    if (typeof value === "string" && value.length > max) return json({ error: "invalid_inbound_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const nextClient = fields.includes("client_id") ? values.client_id : existing.client_id;
+  const nextProspect = fields.includes("prospect_id") ? values.prospect_id : existing.prospect_id;
+  if (nextClient && nextProspect) return json({ error: "request_link_must_be_single" }, 400);
+  if (nextClient) {
+    const linked = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextClient).first();
+    if (!linked) return json({ error: "client_not_found" }, 404);
+  }
+  if (nextProspect) {
+    const linked = await env.DB.prepare("SELECT id FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextProspect).first();
+    if (!linked) return json({ error: "prospect_not_found" }, 404);
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(\`UPDATE inbound_requests SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,requestId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'inbound_request.updated','inbound_request',?,?,?)").bind(auditId,tenantId,user.id,requestId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "inbound_request_update_failed" }, 500); }
+  const updated = await env.DB.prepare("SELECT id,client_id,prospect_id,source,name,phone,email,city,address,subject,availability,message,priority,status,internal_note,acknowledgement_draft,consent_at,spam_state,created_at,updated_at FROM inbound_requests WHERE tenant_id = ? AND id = ?").bind(tenantId,requestId).first();
+  return json({ request: updated });
+}
+
 async function listCommunications(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -850,6 +893,8 @@ export default {
                   response = await listInboundRequests(session.user, tenantId, env);
                 } else if (match[2] === "inbound-requests" && request.method === "POST") {
                   response = await createInboundRequest(session.user, tenantId, env, request);
+                } else if (match[2] === "inbound-requests" && match[3] && request.method === "PATCH") {
+                  response = await updateInboundRequest(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "communications" && request.method === "GET") {
                   response = await listCommunications(session.user, tenantId, env);
                 } else if (match[2] === "communications" && request.method === "POST") {
