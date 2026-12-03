@@ -912,6 +912,105 @@ async function createCommunication(user, tenantId, env, request) {
   } catch { return json({ error: "communication_creation_failed" }, 500); }
   return json({ communication: { id,...values,follow_up_done:done,created_at:now,updated_at:now } }, 201);
 }
+
+async function updateCommunication(user, tenantId, communicationId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, allowed = ["client_id","prospect_id","contact_name_snapshot","communication_type","communication_date","subject","body","follow_up_date","follow_up_done","task_id"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_communication_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id,client_id,prospect_id FROM communications WHERE tenant_id = ? AND id = ?").bind(tenantId,communicationId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    if (field === "follow_up_done") {
+      if (typeof value !== "boolean") return json({ error: "invalid_follow_up_done" }, 400);
+      values[field] = value ? 1 : 0;
+      continue;
+    }
+    const max = field === "body" ? 10000 : 1000;
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_communication_field", field }, 400);
+    if (typeof value === "string" && value.length > max) return json({ error: "invalid_communication_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const nextClient = fields.includes("client_id") ? values.client_id : existing.client_id;
+  const nextProspect = fields.includes("prospect_id") ? values.prospect_id : existing.prospect_id;
+  if (nextClient && nextProspect) return json({ error: "communication_link_must_be_single" }, 400);
+  if (nextClient) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextClient).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  if (nextProspect) {
+    const prospect = await env.DB.prepare("SELECT id FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextProspect).first();
+    if (!prospect) return json({ error: "prospect_not_found" }, 404);
+  }
+  if (fields.includes("task_id") && values.task_id) {
+    const task = await env.DB.prepare("SELECT id FROM tasks WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.task_id).first();
+    if (!task) return json({ error: "task_not_found" }, 404);
+  }
+  if (fields.includes("communication_type") && !values.communication_type) return json({ error: "communication_type_required" }, 400);
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE communications SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,communicationId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'communication.updated','communication',?,?,?)").bind(auditId,tenantId,user.id,communicationId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "communication_update_failed" }, 500); }
+  const communication = await env.DB.prepare("SELECT id,client_id,prospect_id,contact_name_snapshot,communication_type,communication_date,subject,body,follow_up_date,follow_up_done,task_id,created_at,updated_at FROM communications WHERE tenant_id = ? AND id = ?").bind(tenantId,communicationId).first();
+  return json({ communication });
+}
+
+async function updateCalendarEvent(user, tenantId, eventId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, allowed = ["client_id","job_id","title","event_date","event_time","place","status","notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_event_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id,client_id,job_id FROM calendar_events WHERE tenant_id = ? AND id = ?").bind(tenantId,eventId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "notes" ? 5000 : field === "title" ? 200 : 500;
+    if (field === "title" && (typeof value !== "string" || !value.trim() || value.trim().length > max)) return json({ error: "event_title_required" }, 400);
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_event_field", field }, 400);
+    if (typeof value === "string" && value.length > max) return json({ error: "invalid_event_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const nextClient = fields.includes("client_id") ? values.client_id : existing.client_id;
+  const nextJob = fields.includes("job_id") ? values.job_id : existing.job_id;
+  if (nextClient) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextClient).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  if (nextJob) {
+    const job = await env.DB.prepare("SELECT id,client_id FROM jobs WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextJob).first();
+    if (!job) return json({ error: "job_not_found" }, 404);
+    if (nextClient && job.client_id && nextClient !== job.client_id) return json({ error: "event_client_job_mismatch" }, 400);
+    if (!nextClient && job.client_id) {
+      values.client_id = job.client_id;
+      if (!fields.includes("client_id")) fields.push("client_id");
+    }
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE calendar_events SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,eventId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'calendar_event.updated','calendar_event',?,?,?)").bind(auditId,tenantId,user.id,eventId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "event_update_failed" }, 500); }
+  const event = await env.DB.prepare("SELECT id,client_id,job_id,title,event_date,event_time,place,status,notes,created_at,updated_at FROM calendar_events WHERE tenant_id = ? AND id = ?").bind(tenantId,eventId).first();
+  return json({ event });
+}
+
 async function listCalendarEvents(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -1071,10 +1170,14 @@ export default {
                   response = await listCommunications(session.user, tenantId, env);
                 } else if (match[2] === "communications" && request.method === "POST") {
                   response = await createCommunication(session.user, tenantId, env, request);
+                } else if (match[2] === "communications" && match[3] && request.method === "PATCH") {
+                  response = await updateCommunication(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "calendar-events" && request.method === "GET") {
                   response = await listCalendarEvents(session.user, tenantId, env);
                 } else if (match[2] === "calendar-events" && request.method === "POST") {
                   response = await createCalendarEvent(session.user, tenantId, env, request);
+                } else if (match[2] === "calendar-events" && match[3] && request.method === "PATCH") {
+                  response = await updateCalendarEvent(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
