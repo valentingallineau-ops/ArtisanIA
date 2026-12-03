@@ -237,6 +237,41 @@ try {
   });
   assert.equal(crossTenantProspectWrite.status, 404, "A different tenant must not write prospects.");
 
+  console.log("auth-test: testing tenant-scoped jobs and tasks");
+  const createdJob = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ title: "Réfection toiture", client_id: clientA.id, status: "en_cours" })
+  });
+  assert.equal(createdJob.status, 201, `Job creation should succeed: ${await createdJob.clone().text()}`);
+  const jobA = (await createdJob.json()).job;
+  const jobsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs`, { headers: { Cookie: cookieA } });
+  assert.equal(jobsA.status, 200);
+  assert.deepEqual((await jobsA.json()).jobs.map(item => item.id), [jobA.id]);
+
+  const createdTask = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ title: "Rappeler le client", job_id: jobA.id, due_date: "2026-12-05", priority: "haute" })
+  });
+  assert.equal(createdTask.status, 201, `Task creation should succeed: ${await createdTask.clone().text()}`);
+  const taskA = (await createdTask.json()).task;
+  assert.equal(taskA.client_id, clientA.id, "Task should inherit its linked job's client.");
+  const tasksA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, { headers: { Cookie: cookieA } });
+  assert.equal(tasksA.status, 200);
+  assert.deepEqual((await tasksA.json()).tasks.map(item => item.id), [taskA.id]);
+
+  const crossTenantJobs = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs`, { headers: { Cookie: cookieB } });
+  assert.equal(crossTenantJobs.status, 404, "A different tenant must not read jobs.");
+  const crossTenantTasks = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, { headers: { Cookie: cookieB } });
+  assert.equal(crossTenantTasks.status, 404, "A different tenant must not read tasks.");
+  const invalidTaskLink = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ title: "Lien incohérent", job_id: jobA.id, client_id: "client-inexistant" })
+  });
+  assert.equal(invalidTaskLink.status, 404);
+
   const invalidCompany = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
