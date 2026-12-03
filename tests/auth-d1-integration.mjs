@@ -301,6 +301,49 @@ try {
   });
   assert.equal(invalidTaskLink.status, 404);
 
+
+  console.log("auth-test: testing tenant-scoped suppliers, invoices and expenses");
+  const supplierResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/suppliers\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Fournisseur privé A", phone: "0600000001" })
+  });
+  assert.equal(supplierResponse.status, 201);
+  const supplierA = (await supplierResponse.json()).supplier;
+  const suppliersA = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/suppliers\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await suppliersA.json()).suppliers.map(item => item.id), [supplierA.id]);
+
+  const invoiceResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/invoices\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ invoice_number: "FA-TEST-001", client_id: clientA.id, amount_cents: 125000, status: "draft" })
+  });
+  assert.equal(invoiceResponse.status, 201, \`Invoice creation should succeed: \${await invoiceResponse.clone().text()}\`);
+  const invoiceA = (await invoiceResponse.json()).invoice;
+  const invoicesA = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/invoices\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await invoicesA.json()).invoices.map(item => item.id), [invoiceA.id]);
+
+  const expenseResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/expenses\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ title: "Achat de bois", supplier_id: supplierA.id, amount_cents: 4590, status: "à_payer" })
+  });
+  assert.equal(expenseResponse.status, 201, \`Expense creation should succeed: \${await expenseResponse.clone().text()}\`);
+  const expenseA = (await expenseResponse.json()).expense;
+  const expensesA = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/expenses\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await expensesA.json()).expenses.map(item => item.id), [expenseA.id]);
+
+  for (const resource of ["suppliers", "invoices", "expenses"]) {
+    const crossTenant = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/\${resource}\`, { headers: { Cookie: cookieB } });
+    assert.equal(crossTenant.status, 404, \`A different tenant must not read \${resource}.\`);
+  }
+  const invalidInvoice = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/invoices\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ invoice_number: "FA-INVALID", client_id: "missing-client", amount_cents: 100 })
+  });
+  assert.equal(invalidInvoice.status, 404, "Invoice must not link to a missing client.");
+
   const invalidCompany = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
