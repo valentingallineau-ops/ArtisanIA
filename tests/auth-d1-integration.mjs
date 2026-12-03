@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 
 const token = process.env.LOCAL_MIGRATION_TOKEN;
 if (!token) throw new Error("LOCAL_MIGRATION_TOKEN is required for the local-only test.");
@@ -13,6 +14,14 @@ function startWrangler(config, port) {
   child.stdout.on("data", chunk => { child.capturedOutput += chunk.toString(); });
   child.stderr.on("data", chunk => { child.capturedOutput += chunk.toString(); });
   return child;
+}
+
+async function stopWrangler(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const closed = once(child, "close").catch(() => []);
+  child.kill("SIGTERM");
+  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 8000))]);
+  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 }
 
 async function waitForServer(url, child) {
@@ -97,7 +106,7 @@ try {
   assert.equal(second.addedColumns, 0);
   console.log("Better Auth D1 migration passed: fresh and idempotent.");
 } finally {
-  migrator.kill("SIGTERM");
+  await stopWrangler(migrator);
 }
 
 const api = startWrangler("wrangler.auth-test.jsonc", 8787);
@@ -197,7 +206,7 @@ try {
 
   console.log("Better Auth full local flow passed: verification, sessions, sign-out, onboarding and tenant isolation.");
 } finally {
-  api.kill("SIGTERM");
+  await stopWrangler(api);
 }
 
 const defaultApi = startWrangler("wrangler.jsonc", 8788);
@@ -213,5 +222,5 @@ try {
   assert.equal((await signupDisabled.json()).error, "signups_disabled");
   console.log("Default API configuration keeps public sign-up disabled.");
 } finally {
-  defaultApi.kill("SIGTERM");
+  await stopWrangler(defaultApi);
 }
