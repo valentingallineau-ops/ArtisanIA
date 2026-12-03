@@ -15,8 +15,8 @@ const { chromium } = require('playwright');
       script.src = '/widget/v1.js';
       script.dataset.widgetId = 'a'.repeat(64);
       script.dataset.apiBase = 'http://127.0.0.1:8787';
-      script.onload = resolve;
-      script.onerror = reject;
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Widget script failed to load.'));
       document.body.appendChild(script);
     }));
     const widgetMounted = await page.evaluate(() => {
