@@ -11,10 +11,12 @@ const TRUSTED_ORIGINS = [
   "https://admin.artisania.fr"
 ];
 
-async function sendVerificationEmail(env, { user, url }) {
-  // A test inbox exists only inside the local Wrangler runtime. It is never
-  // enabled by the normal API config or by a remote deployment.
-  if (env.APP_ENV === "local" && env.AUTH_TEST_MODE === "true") {
+async function sendVerificationEmail(env, { user, url }, request) {
+  const requestHost = request ? new URL(request.url).hostname : "";
+  const isLoopback = requestHost === "localhost" || requestHost === "127.0.0.1";
+  // A test inbox exists only inside a loopback-only Wrangler runtime. The
+  // environment flag alone is insufficient and cannot enable this remotely.
+  if (env.APP_ENV === "local" && env.AUTH_TEST_MODE === "true" && isLoopback) {
     console.log("AUTH_TEST_VERIFICATION " + JSON.stringify({
       email: user.email,
       url
@@ -51,7 +53,7 @@ export function createAuth(env) {
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
       expiresIn: 60 * 60,
-      sendVerificationEmail: async (data) => sendVerificationEmail(env, data)
+      sendVerificationEmail: async (data, request) => sendVerificationEmail(env, data, request)
     },
     advanced: {
       database: {
