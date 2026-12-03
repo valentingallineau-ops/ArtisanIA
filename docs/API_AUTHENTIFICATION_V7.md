@@ -38,14 +38,17 @@ Les premières routes de données sont reliées à l'authentification :
 - `POST /api/v1/tenants` : création d'une entreprise, adhésion propriétaire et forfait gratuit dans une seule opération D1.
 - `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
 - `GET /api/v1/tenants/:tenantId/clients` : liste des clients de cette entreprise.
-- `POST /api/v1/tenants/:tenantId/clients`
-- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/jobs` (PATCH sur un identifiant de chantier)
-- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/tasks` (PATCH sur un identifiant de tâche) : ajout d'un client et journalisation de l'action.
+- `POST /api/v1/tenants/:tenantId/clients` : ajout d'un client et journalisation de l'action.
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/jobs` (PATCH sur un identifiant de chantier).
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/tasks` (PATCH sur un identifiant de tâche).
+- `GET` et `POST /api/v1/tenants/:tenantId/suppliers` : fournisseurs.
+- `GET` et `POST /api/v1/tenants/:tenantId/invoices` : factures avec montants en centimes et lien client vérifié.
+- `GET` et `POST /api/v1/tenants/:tenantId/expenses` : dépenses avec montants en centimes et lien fournisseur vérifié.
 - `GET /api/v1/tenants/:tenantId/prospects` : liste des prospects de cette entreprise.
 - `POST /api/v1/tenants/:tenantId/prospects` : ajout d'un prospect et journalisation de l'action.
 - `PATCH /api/v1/tenants/:tenantId/prospects/:prospectId` : mise à jour contrôlée des coordonnées, du besoin, du statut et de la prochaine relance.
 
-Les routes métier recherchent systématiquement une adhésion active entre l'utilisateur connecté et l'entreprise demandée. Un utilisateur d'une autre entreprise reçoit une réponse 404 et ne peut ni lire ni créer de client dans cette entreprise. Les champs sont validés, les corps JSON sont limités en taille et les écritures client/prospect + journal d'audit sont regroupées dans un batch D1. Les modifications de prospect utilisent une liste blanche de champs, vérifient l'appartenance à l'entreprise et sont également journalisées.
+Les routes métier recherchent systématiquement une adhésion active entre l'utilisateur connecté et l'entreprise demandée. Un utilisateur d'une autre entreprise reçoit une réponse 404 et ne peut ni lire ni créer de données dans cette entreprise. Les champs sont validés, les corps JSON sont limités en taille et les écritures métier + journal d'audit sont regroupées dans un batch D1. Un chantier ne peut pas changer de client tant que des tâches y sont rattachées, afin d'éviter les liens incohérents. Les modifications de prospect utilisent une liste blanche de champs, vérifient l'appartenance à l'entreprise et sont également journalisées.
 
 Ces routes constituent la première tranche technique de synchronisation CRM ; elles ne sont pas encore reliées à l'interface V6 et ne remplacent pas encore les données locales.
 
