@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
     await page.locator('[name="city"]').fill('Carcassonne');
     await page.locator('[name="message"]').fill('Fuite urgente sous un évier, besoin d’une intervention rapide.');
     await page.locator('#v6-form button[type="submit"]').click();
-    await page.getByText('Client V6 Test', { exact: true }).waitFor();
+    await page.locator('[data-open]').filter({ hasText: 'Client V6 Test' }).waitFor();
     const data = await page.evaluate(() => ({
       requests: JSON.parse(localStorage.getItem('artisania.contact-agent.v6') || '{"requests":[]}').requests,
       crm: JSON.parse(localStorage.getItem('artisania.business.v2') || '{"prospects":[]}').prospects
