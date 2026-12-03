@@ -338,7 +338,7 @@
   }
 
   async function copyWidgetCode(widget) {
-    const snippet = '<script src="' + new URL("../widget/v1.js", location.href).href + '/widget/v1.js" data-widget-id="' +
+    const snippet = '<script src="' + new URL("../widget/v1.js", location.href).href + '" data-widget-id="' +
       widget.public_id + '" data-api-base="' + API_BASE + '" defer></script>';
     try {
       await navigator.clipboard.writeText(snippet);
