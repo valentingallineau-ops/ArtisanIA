@@ -2,11 +2,13 @@ name: Check and package ArtisanIA
 
 on:
   push:
-    branches: [feature/modules-v2, feature/v6-agent-contact, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit]
+    branches: [feature/modules-v2, feature/v6-agent-contact, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit, platform/v7-cloud-foundation]
   pull_request:
     branches: [main]
     paths:
       - 'index.html'
+      - 'backend/**'
+      - 'docs/**'
       - 'modules-v2.js'
       - 'purchases-v5.1.js'
       - 'communications-v5.2.js'
@@ -47,6 +49,8 @@ jobs:
         run: node --check contact-agent-v6.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
+      - name: Test V7 D1 schema and tenant isolation
+        run: python tests/d1_schema_smoke.py
       - name: Install browser test dependencies
         run: |
           npm install --no-save playwright
