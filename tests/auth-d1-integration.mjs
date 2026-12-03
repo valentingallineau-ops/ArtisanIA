@@ -359,6 +359,44 @@ try {
   });
   assert.equal(invalidInvoice.status, 404, "Invoice must not link to a missing client.");
 
+
+  console.log("auth-test: testing tenant-scoped inbox, communications and calendar");
+  const inboundResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/inbound-requests\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Demande entrante test", message: "Fuite sous évier", client_id: clientA.id, source: "manual", priority: "high" })
+  });
+  assert.equal(inboundResponse.status, 201, \`Inbound request should succeed: \${await inboundResponse.clone().text()}\`);
+  const inboundA = (await inboundResponse.json()).request;
+  const inboundList = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/inbound-requests\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await inboundList.json()).requests.map(item => item.id), [inboundA.id]);
+
+  const communicationResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/communications\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ prospect_id: prospectA.id, communication_type: "appel", subject: "Premier contact", body: "À rappeler", follow_up_date: "2026-12-06" })
+  });
+  assert.equal(communicationResponse.status, 201, \`Communication should succeed: \${await communicationResponse.clone().text()}\`);
+  const communicationA = (await communicationResponse.json()).communication;
+  const communicationList = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/communications\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await communicationList.json()).communications.map(item => item.id), [communicationA.id]);
+
+  const eventResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/calendar-events\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ title: "Visite chantier", job_id: jobA.id, event_date: "2026-12-08", event_time: "09:30" })
+  });
+  assert.equal(eventResponse.status, 201, \`Calendar event should succeed: \${await eventResponse.clone().text()}\`);
+  const eventA = (await eventResponse.json()).event;
+  assert.equal(eventA.client_id, clientA.id, "Calendar event should inherit the linked job's client.");
+  const eventList = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/calendar-events\`, { headers: { Cookie: cookieA } });
+  assert.deepEqual((await eventList.json()).events.map(item => item.id), [eventA.id]);
+
+  for (const resource of ["inbound-requests", "communications", "calendar-events"]) {
+    const crossTenant = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/\${resource}\`, { headers: { Cookie: cookieB } });
+    assert.equal(crossTenant.status, 404, \`A different tenant must not read \${resource}.\`);
+  }
+
   const invalidCompany = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
