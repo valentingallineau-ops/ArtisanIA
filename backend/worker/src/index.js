@@ -377,6 +377,26 @@ async function updateProspect(user, tenantId, prospectId, env, request) {
   return json({ prospect: updated });
 }
 
+
+async function convertProspectToClient(user, tenantId, prospectId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const prospect = await env.DB.prepare("SELECT id,name,phone,email,need,notes FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,prospectId).first();
+  if (!prospect) return json({ error: "not_found" }, 404);
+  const clientId = crypto.randomUUID(), clientAuditId = crypto.randomUUID(), prospectAuditId = crypto.randomUUID(), now = new Date().toISOString();
+  const clientNotes = [prospect.notes, prospect.need ? `Besoin initial : ${prospect.need}` : null, "Converti depuis le prospect"].filter(Boolean).join("\n\n").slice(0,5000);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO clients (tenant_id,id,name,phone,email,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)").bind(tenantId,clientId,prospect.name,prospect.phone,prospect.email,clientNotes,now,now),
+      env.DB.prepare("UPDATE prospects SET status = 'converti', archived_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(now,now,tenantId,prospectId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'client.created_from_prospect','client',?,?,?)").bind(clientAuditId,tenantId,user.id,clientId,JSON.stringify({ prospect_id: prospectId }),now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'prospect.converted','prospect',?,?,?)").bind(prospectAuditId,tenantId,user.id,prospectId,JSON.stringify({ client_id: clientId }),now)
+    ]);
+  } catch { return json({ error: "prospect_conversion_failed" }, 500); }
+  return json({ client: { id:clientId,name:prospect.name,phone:prospect.phone,email:prospect.email,notes:clientNotes,created_at:now,updated_at:now }, converted_prospect_id:prospectId }, 201);
+}
+
 async function listJobs(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -1127,9 +1147,10 @@ export default {
                   response = await listProspects(session.user, tenantId, env);
                 } else if (match[2] === "prospects" && request.method === "POST") {
                   response = await createProspect(session.user, tenantId, env, request);
-                } else if (match[2] === "prospects" && request.method === "PATCH") {
-                  const prospectId = url.pathname.split("/").at(-1);
-                  response = await updateProspect(session.user, tenantId, prospectId, env, request);
+                } else if (match[2] === "prospects" && match[3]?.endsWith("/convert") && request.method === "POST") {
+                  response = await convertProspectToClient(session.user, tenantId, decodeURIComponent(match[3].slice(0, -8)), env);
+                } else if (match[2] === "prospects" && match[3] && request.method === "PATCH") {
+                  response = await updateProspect(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "jobs" && request.method === "GET") {
                   response = await listJobs(session.user, tenantId, env);
                 } else if (match[2] === "jobs" && request.method === "POST") {
