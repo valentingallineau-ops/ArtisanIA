@@ -135,6 +135,8 @@ Les rôles plateforme ne peuvent pas être attribués par une route publique ou 
 - Les accusés de réception et réponses sont des brouillons tant qu'un envoi réel n'est pas configuré, autorisé et validé.
 - Les intégrations email et téléphone viennent après le widget et nécessitent une étude séparée.
 
+Prototype local réalisé : routes de gestion des installations, statut désactivé par défaut, origines autorisées, réception publique, rattachement CRM, brouillon d'accusé de réception et protections anti-abus. Le script visuel à intégrer sur le site et l'écran de configuration restent à construire. Voir [API du widget public](API_WIDGET_PUBLIC_V7.md).
+
 ## 9. Documents et stockage
 
 Les fichiers V4 ne sont pas stockés dans les colonnes JSON de D1. Les métadonnées sont en base ; les binaires utilisent un stockage objet privé via l'interface `FileStorage`.
