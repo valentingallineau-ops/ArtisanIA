@@ -1,127 +1,215 @@
-# ArtisanIA — Architecture de la plateforme cloud (V7)
+# ArtisanIA — architecture de la plateforme SaaS (V7)
 
-## Décision de départ
+Date de révision : 3 décembre 2026  
+Branche : `platform/v7-cloud-foundation`  
+Statut : architecture de conception et prototype ; pas de déploiement.
 
-La V7 fait évoluer ArtisanIA d'une PWA statique mono-navigateur vers une plateforme SaaS multi-entreprises. La production actuelle sur GitHub Pages et les données locales V1–V6 restent intactes pendant toute la construction.
+## 1. Objectif
 
-La première livraison est une fondation testable, pas une migration forcée des utilisateurs.
+Faire évoluer la PWA V1–V6 vers une plateforme multi-entreprises avec :
+- un site public pour présenter ArtisanIA et gérer les inscriptions ;
+- une application privée pour les artisans ;
+- une console d'administration réservée aux rôles plateforme ;
+- une API sécurisée et un widget public de contact ;
+- des données centralisées et synchronisées entre appareils.
 
-## Espaces et domaines cibles
+La production actuelle sur GitHub Pages et les données locales V1–V6 restent intactes pendant la construction.
 
-- Site public : `artisania.fr` — présentation, documentation, inscription.
+## 2. Espaces et domaines cibles
+
+- Site public : `artisania.fr` — présentation, aide et inscription.
 - Application artisan : `app.artisania.fr` — espace de travail connecté.
-- Administration : `admin.artisania.fr` — console privée réservée au rôle plateforme.
-- API : `api.artisania.fr` — authentification, données métier, widget public et opérations serveur.
+- Administration : `admin.artisania.fr` — console privée.
+- API : `api.artisania.fr` — authentification, données métier, widget.
 
-Les noms de domaines sont des cibles d'architecture ; leur disponibilité et leur configuration DNS/HTTPS devront être confirmées avant mise en production.
+Ces domaines sont des cibles de conception. Aucun domaine n'est acheté ni configuré ; ils devront être confirmés avant mise en production.
 
-## Architecture logique
+## 3. Infrastructure candidate et règle de coût
 
-1. Frontends distincts (site public, application, administration, widget).
-2. API serveur : validation des entrées, autorisations, règles métier et journalisation.
-3. Authentification : comptes utilisateurs, sessions, récupération de compte et MFA obligatoire pour l'administration.
-4. Base relationnelle : PostgreSQL recommandé pour les données structurées et les relations métier.
-5. Stockage privé de fichiers : documents d'entreprise isolés, URLs temporaires signées.
-6. Tâches asynchrones : emails, notifications, sauvegardes et traitements différés.
-7. Observabilité : journaux sans secrets, suivi des erreurs, alertes et audit des actions sensibles.
+Cloudflare est retenu comme candidat principal pour le prototype à coût nul :
+- Pages : interfaces web statiques ;
+- Workers : API et logique serveur ;
+- D1 : base relationnelle SQLite ;
+- Better Auth : candidat pour l'authentification, à valider localement ;
+- R2 : stockage objet envisagé plus tard, désactivé tant que son activation et ses conditions ne sont pas confirmées ;
+- GitHub : code source, branches, revues et tests.
 
-Le fournisseur technique n'est pas figé dans cette décision. Supabase (PostgreSQL, Auth et Storage) est une option de prototype à évaluer pour son coût initial et ses garanties ; le code applicatif doit rester derrière une couche d'accès/API pour limiter la dépendance au fournisseur. Aucun secret serveur ne doit être placé dans le JavaScript livré au navigateur.
+Le développement doit d'abord fonctionner localement avec Wrangler/D1 local. Aucun compte, ressource cloud, moyen de paiement, domaine ou abonnement n'est créé automatiquement. Les quotas gratuits ne sont pas une garantie de disponibilité pour un service professionnel.
 
-## Isolation multi-entreprises (règle fondamentale)
+D1 est SQLite, pas PostgreSQL, et ne fournit pas les politiques PostgreSQL RLS. L'isolation des entreprises sera donc imposée par l'API, des clés étrangères composites tenant-scoped et des tests de sécurité. Le code métier doit utiliser des interfaces internes pour permettre une migration vers PostgreSQL ou un autre fournisseur.
 
-- Chaque entreprise possède un identifiant immuable `tenant_id`.
-- Les données métier (clients, prospects, chantiers, tâches, factures, documents, demandes entrantes, paramètres) sont rattachées à un tenant.
-- L'API déduit les droits du compte authentifié ; elle ne fait jamais confiance à un `tenant_id` fourni librement par le navigateur.
-- Chaque lecture, création, modification, suppression, recherche, export et téléchargement vérifie l'appartenance au tenant.
-- La base applique une défense en profondeur (politiques PostgreSQL/RLS ou mécanisme équivalent).
-- Les rôles plateforme sont séparés des rôles entreprise. L'accès administrateur ne donne pas implicitement accès au contenu privé des entreprises ; tout accès de support doit être autorisé, limité et journalisé.
-- Des tests automatisés tenteront systématiquement de lire/modifier les données d'un autre tenant.
+Voir :
+- [Décision technique Cloudflare V7](DECISION_TECHNIQUE_CLOUDFLARE_V7.md)
+- [Étude d'hébergement V7](ETUDE_HEBERGEMENT_V7.md)
+- [Dictionnaire des données V1–V6](DICTIONNAIRE_DONNEES_V1_V6.md)
 
-## Modèle de données initial
+## 4. Architecture logique
 
-- `users` : identité d'authentification.
-- `tenants` : entreprise, état du compte et paramètres.
-- `memberships` : relation utilisateur/entreprise et rôle (propriétaire, administrateur, collaborateur).
-- `platform_roles` : rôles plateforme distincts (administrateur, support).
-- Tables métier existantes : clients, prospects, chantiers, tâches, devis, factures, dépenses, fournisseurs, documents et demandes de contact, toutes rattachées à un tenant.
-- `subscriptions` et `plans` : structure préparée, sans paiement obligatoire au lancement.
-- `audit_events` : actions sensibles (connexion, changement de rôle, suspension, export, accès support).
-- `widget_installations` : identifiant public non secret, domaines autorisés, configuration et état.
-- `inbound_requests` : demandes du widget, avec statut, horodatage, consentement et tenant cible.
+```text
+Site public ───────────────┐
+Application artisan ───────┼── HTTPS ──> API Worker
+Console admin ─────────────┤                 │
+Widget public ────────────┘                 ├── Authentification
+                                            ├── Autorisations tenant
+                                            ├── Validation métier
+                                            ├── Journal d'audit
+                                            └── Dépôts de données
+                                                      │
+                                                      v
+                                                     D1
+```
 
-Les données personnelles seront limitées au nécessaire. Les durées de conservation, consentements, droits d'accès/export/suppression et obligations RGPD devront être définis avant l'ouverture publique.
+Le navigateur ne se connecte jamais directement à D1. Toutes les opérations passent par l'API.
 
-## Agent de contact et widget public
+Interfaces internes à définir :
+- `AuthProvider` : vérifier identité et session ;
+- `TenantAccess` : déterminer l'entreprise et le rôle autorisés ;
+- `BusinessRepository` : accès aux données métier ;
+- `FileStorage` : accès aux fichiers ;
+- `AuditLogger` : journaliser les actions sensibles.
 
-- Le widget est servi comme un composant public distinct de l'application artisan.
-- Chaque installation est associée à un tenant et à une liste d'origines autorisées.
-- Les demandes sont validées côté serveur, protégées contre le spam et les abus (limites de débit, validation, honeypot ou CAPTCHA adaptatif).
-- Le widget ne reçoit jamais de clé privée ni de jeton donnant accès au compte artisan.
-- Le serveur crée une demande dans la boîte de réception du bon tenant ; l'application artisan la récupère après authentification.
-- L'accusé de réception reste un brouillon ou un message explicitement configuré et validé ; aucune promesse d'envoi automatique sans consentement et configuration.
-- Les appels téléphoniques et emails automatiques seront des intégrations ultérieures, avec fournisseurs et consentements adaptés.
+Chaque interface doit pouvoir recevoir une implémentation locale et une implémentation Cloudflare.
 
-## Migration des données V1–V6
+## 5. Isolation multi-entreprises
 
-1. Inventorier les schémas réellement utilisés dans le stockage local.
-2. Définir un format d'export/import versionné et documenté.
-3. Prévisualiser les données, détecter les incohérences et doublons, demander confirmation.
-4. Importer dans un tenant de destination en transaction, avec rapport de résultat.
-5. Vérifier les totaux et relations, puis conserver une sauvegarde locale exportable.
-6. Ne jamais effacer automatiquement les données locales après import.
+Règle fondamentale : aucune donnée métier ne peut être lue ou modifiée par une entreprise différente.
 
-La migration sera facultative, testée sur des jeux de données fictifs, et proposée à l'artisan au moment de la connexion de son espace.
+- Chaque entreprise possède un `tenant_id` immuable.
+- Les adhésions relient les utilisateurs aux entreprises et définissent les rôles propriétaire, administrateur ou collaborateur.
+- L'API récupère l'utilisateur depuis une session vérifiée.
+- L'API déduit le tenant depuis une adhésion vérifiée ; elle ne fait jamais confiance au `tenant_id` du navigateur.
+- Chaque méthode métier exige un contexte d'accès explicite.
+- Chaque requête SQL métier inclut un filtre tenant obligatoire.
+- Les relations entre tables utilisent des clés étrangères composites `(tenant_id, id)` afin d'empêcher les liens inter-entreprises au niveau de la base.
+- Les accès administrateur et support sont séparés, autorisés côté serveur et journalisés.
+- Les suppressions métier privilégient l'archivage ou la suppression logique ; les relations ne sont pas effacées en cascade sans règle validée.
 
-## Sécurité et exploitation minimales avant bêta
+Tests obligatoires : deux entreprises fictives, tentatives de lecture, modification, suppression, recherche, export et téléchargement croisés. Tout échec de ces tests bloque la bêta.
 
-- HTTPS partout, cookies de session sécurisés ou mécanisme équivalent.
-- Protection CSRF selon le mode d'authentification, validation serveur et politique CORS stricte.
-- Limitation de débit sur inscription, connexion, récupération de compte et widget.
-- Vérification d'email, récupération de compte sécurisée et MFA pour les administrateurs.
-- Secrets uniquement dans les variables d'environnement/gestionnaire de secrets.
-- Sauvegardes automatiques chiffrées et tests réguliers de restauration.
-- Journaux d'audit et procédure de suspension/révocation.
-- Tests d'isolation entre tenants et tests de contrôle d'accès sur chaque endpoint.
-- Politique de confidentialité, mentions légales, CGU et processus RGPD avant ouverture publique.
+## 6. Modèle de données
 
-## Phasage de réalisation
+Tables plateforme :
+- identités et sessions gérées par le fournisseur d'authentification retenu ;
+- `tenants`, `memberships`, `platform_roles` ;
+- `plans`, `subscriptions` (sans paiement activé) ;
+- `audit_events` ;
+- `widget_installations`, `widget_allowed_origins`, `inbound_requests` ;
+- `import_jobs`, `migration_id_map`.
+
+Tables métier tenant-scoped :
+- paramètres entreprise, tarifs ;
+- clients, prospects, chantiers, tâches et actions de tâches ;
+- planning, notes, devis et lignes de devis ;
+- factures et paiements, dépenses ;
+- fournisseurs, matériaux, listes d'achat et commandes ;
+- communications et modèles ;
+- transactions bancaires importées ;
+- documents et métadonnées ;
+- entités/liens de mémoire.
+
+Le schéma initial se trouve dans `backend/d1/migrations/0001_platform_core.sql`. Il est provisoire et sera affiné après tests et cartographie détaillée. Le payload historique V1–V6 est conservé pendant la migration afin de ne perdre aucun champ inconnu.
+
+## 7. Authentification et rôles
+
+Better Auth est le candidat initial, sous réserve de tests de compatibilité Workers + D1. Aucune authentification « maison » ne doit être développée.
+
+Exigences avant bêta :
+- vérification d'adresse email ;
+- sessions sécurisées et révocables ;
+- cookies Secure, HttpOnly et SameSite ;
+- protection CSRF et politique CORS restrictive ;
+- limitation des tentatives de connexion et récupération de compte ;
+- contrôle d'accès serveur pour chaque route ;
+- authentification renforcée pour les rôles plateforme ;
+- journalisation des changements de rôle et suspensions.
+
+Les rôles plateforme ne peuvent pas être attribués par une route publique ou par l'utilisateur lui-même.
+
+## 8. Agent de contact et widget public
+
+- Le widget est un composant public distinct de l'application artisan.
+- Chaque installation possède un identifiant public non secret et une liste d'origines autorisées.
+- L'API valide les entrées, applique des limites anti-abus et rattache la demande au tenant de l'installation.
+- Le widget ne contient aucune clé privée ni jeton de compte artisan.
+- L'artisan consulte les demandes dans son application après authentification.
+- Les accusés de réception et réponses sont des brouillons tant qu'un envoi réel n'est pas configuré, autorisé et validé.
+- Les intégrations email et téléphone viennent après le widget et nécessitent une étude séparée.
+
+## 9. Documents et stockage
+
+Les fichiers V4 ne sont pas stockés dans les colonnes JSON de D1. Les métadonnées sont en base ; les binaires utilisent un stockage objet privé via l'interface `FileStorage`.
+
+Avant activation d'un stockage cloud :
+- vérifier les conditions d'activation et les coûts ;
+- accès privé, autorisation côté API et URLs signées courtes ;
+- contrôle des types, tailles et empreintes ;
+- séparation tenant-scoped ;
+- sauvegarde indépendante et test de restauration.
+
+En développement, les fichiers restent dans un stockage local simulé.
+
+## 10. Migration V1–V6
+
+1. Export local sans modifier les sources.
+2. Prévisualisation du nombre d'éléments par collection, fichiers, doublons et références orphelines.
+3. Détection des données d'exemple et des copies redondantes V5.
+4. Mapping explicite des identifiants locaux vers les identifiants cloud.
+5. Import transactionnel et idempotent.
+6. Vérification des relations client–chantier–tâche–devis–facture–document.
+7. Rapport d'import et possibilité de réexport.
+8. Confirmation explicite de l'utilisateur avant toute bascule vers le cloud.
+9. Conservation des données locales et d'une sauvegarde exportable.
+
+Aucun effacement automatique des données locales.
+
+## 11. Sauvegardes, confidentialité et lancement
+
+L'historique D1 gratuit sur 7 jours ne suffit pas à lui seul pour un service professionnel. Avant toute bêta avec de vraies données :
+- sauvegarde chiffrée indépendante de l'hébergeur ;
+- sauvegarde des documents et de la base ;
+- restauration complète testée ;
+- export utilisateur ;
+- politique de conservation et de suppression ;
+- mentions légales, politique de confidentialité, CGU et processus de droits RGPD ;
+- revue de sécurité et vérification de la localisation/du traitement des données ;
+- budget et procédure d'arrêt propre si un quota gratuit est atteint.
+
+Les tests V7 utilisent exclusivement des données fictives jusqu'à validation de ces conditions.
+
+## 12. Phasage
 
 ### Phase 0 — cadrage et inventaire
-- Cartographier les modules, structures de données, sauvegardes et dépendances V1–V6.
-- Choisir l'hébergement après comparaison des coûts, limites du gratuit, localisation des données, sauvegardes et réversibilité.
-- Définir le modèle de menace et le schéma multi-tenant.
+Terminée : architecture, étude d'hébergement, inventaire et dictionnaire des données.
 
-### Phase 1 — socle serveur
-- API, base de données, authentification, entreprises, memberships et rôles.
-- Tests d'isolation multi-tenant et environnement de préproduction.
+### Phase 1 — socle de base
+En cours : schéma D1 initial, clés tenant-scoped, tests de contraintes et modèle de migrations.
 
-### Phase 2 — espace artisan connecté
-- Connexion/déconnexion, création d'entreprise, invitations et profil.
-- Synchronisation d'un premier module pilote, puis migration progressive des modules restants.
+### Phase 2 — API et authentification
+À faire : Worker local, interfaces d'accès, Better Auth et tests d'autorisation.
 
-### Phase 3 — console d'administration
-- Gestion des comptes, états, offres et abonnements.
-- Actions sensibles protégées, journalisées et limitées au rôle plateforme.
+### Phase 3 — application connectée
+À faire : module pilote clients/prospects, synchronisation entre appareils, puis migration progressive des autres modules.
 
-### Phase 4 — widget et agent de contact connecté
-- Installation guidée, domaines autorisés, réception sécurisée et notifications.
-- Test de bout en bout sur plusieurs entreprises fictives.
+### Phase 4 — console d'administration
+À faire : gestion des comptes, entreprises, états, offres et abonnements sans accès implicite aux données métier.
 
-### Phase 5 — bêta privée et mise en production
-- Tests de sécurité, sauvegarde/restauration, performance, conformité et support.
-- Bêta sur invitation, puis ouverture progressive.
+### Phase 5 — widget et agent connecté
+À faire : installation sur site artisan, origines autorisées, réception sécurisée et notifications.
+
+### Phase 6 — bêta privée
+À faire : tests sécurité, sauvegardes/restauration, confidentialité, performance et coût réel.
+
+## 13. Critères d'acceptation
+
+- Deux entreprises ne peuvent jamais consulter ni modifier les données l'une de l'autre.
+- Un utilisateur retrouve ses données depuis plusieurs appareils.
+- Une demande widget arrive uniquement dans la boîte de réception du bon artisan.
+- Un administrateur gère les comptes sans contourner les permissions des entreprises.
+- Une sauvegarde complète est restaurable.
+- Les données locales V1–V6 peuvent être importées sans perte ni suppression automatique de la source.
+- Les quotas et erreurs d'infrastructure ne déclenchent jamais de facturation non autorisée.
 - La production GitHub Pages actuelle n'est remplacée qu'après validation explicite.
 
-## Critères d'acceptation
+## 14. État de la branche
 
-- Deux entreprises de test ne peuvent jamais consulter ni modifier les données l'une de l'autre.
-- Un même utilisateur retrouve les mêmes données depuis plusieurs appareils.
-- Une demande widget arrive uniquement dans la boîte de réception du bon artisan.
-- Un administrateur plateforme peut gérer les comptes sans contourner les règles d'accès aux données métier.
-- Une sauvegarde peut être restaurée et un export utilisateur peut être produit.
-- Les données locales V1–V6 peuvent être importées sans perte et sans suppression automatique de la source.
-- Aucun déploiement sur le site public existant sans validation explicite.
-
-## État
-
-Document de cadrage initial. Aucune base de données, aucun compte réel, aucun paiement et aucun transfert de données client ne sont activés par ce commit.
+Le travail V7 est isolé dans `platform/v7-cloud-foundation`. La branche principale et le site public ne sont pas modifiés. Aucun compte cloud, ressource distante, paiement, transfert de données réelles ou déploiement n'a été effectué.
