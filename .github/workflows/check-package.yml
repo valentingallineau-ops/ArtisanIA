@@ -51,10 +51,16 @@ jobs:
         run: python tests/check_app.py
       - name: Test V7 D1 schema and tenant isolation
         run: python tests/d1_schema_smoke.py
-      - name: Install browser test dependencies
+      - name: Install project and browser test dependencies
         run: |
+          npm install
           npm install --no-save playwright
-          npx playwright install chromium
+      - name: Test V7 API worker
+        run: npm run api:test
+      - name: Validate Cloudflare Worker bundle (dry run only)
+        run: npx wrangler deploy --dry-run
+      - name: Install browser test browser
+        run: npx playwright install chromium
       - name: Start local preview server
         run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
       - name: Run browser smoke test
