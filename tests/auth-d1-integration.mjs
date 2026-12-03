@@ -261,6 +261,35 @@ try {
   assert.equal(tasksA.status, 200);
   assert.deepEqual((await tasksA.json()).tasks.map(item => item.id), [taskA.id]);
 
+  const updatedJobResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs/${jobA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "termine" })
+  });
+  assert.equal(updatedJobResponse.status, 200);
+  assert.equal((await updatedJobResponse.json()).job.status, "termine");
+
+  const updatedTaskResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks/${taskA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "terminee" })
+  });
+  assert.equal(updatedTaskResponse.status, 200);
+  assert.equal((await updatedTaskResponse.json()).task.status, "terminee");
+
+  const crossTenantJobUpdate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs/${jobA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ status: "intrusion" })
+  });
+  assert.equal(crossTenantJobUpdate.status, 404);
+  const crossTenantTaskUpdate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks/${taskA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ status: "intrusion" })
+  });
+  assert.equal(crossTenantTaskUpdate.status, 404);
+
   const crossTenantJobs = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs`, { headers: { Cookie: cookieB } });
   assert.equal(crossTenantJobs.status, 404, "A different tenant must not read jobs.");
   const crossTenantTasks = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, { headers: { Cookie: cookieB } });
