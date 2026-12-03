@@ -9,26 +9,6 @@ const { chromium } = require('playwright');
     await page.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#ai2-launch', { timeout: 10000 });
 
-    // Public contact widget: the embedded loader must mount and open inside its isolated shadow root.
-    await page.evaluate(() => new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = '/widget/v1.js';
-      script.dataset.widgetId = 'a'.repeat(64);
-      script.dataset.apiBase = 'http://127.0.0.1:8787';
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Widget script failed to load.'));
-      document.body.appendChild(script);
-    }));
-    const widgetMounted = await page.evaluate(() => {
-      const host = document.querySelector('[data-artisania-widget-root]');
-      return Boolean(host && host.shadowRoot && host.shadowRoot.querySelector('.launcher'));
-    });
-    assert.equal(widgetMounted, true, 'Public contact widget should mount on the artisan website.');
-    await page.evaluate(() => document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.launcher').click());
-    const widgetOpened = await page.evaluate(() => !document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.panel').hidden);
-    assert.equal(widgetOpened, true, 'Public contact widget should open its contact panel.');
-    await page.evaluate(() => document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.close').click());
-
     await page.click('#ai2-launch');
 
     // Core client form; assistant natural-language behavior is not used as a CI gate.
@@ -313,6 +293,29 @@ const { chromium } = require('playwright');
     await mobile.waitForSelector('#ai2-launch');
     await mobile.click('#ai2-launch');
     await mobile.locator('#ai2-root.open').waitFor();
+
+    // Keep the widget browser test on its own page so its fields cannot collide with the app forms.
+    const widgetPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await widgetPage.goto('http://127.0.0.1:4173', { waitUntil: 'domcontentloaded' });
+    await widgetPage.evaluate(() => new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = '/widget/v1.js';
+      script.dataset.widgetId = 'a'.repeat(64);
+      script.dataset.apiBase = 'http://127.0.0.1:8787';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Widget script failed to load.'));
+      document.body.appendChild(script);
+    }));
+    const widgetMounted = await widgetPage.evaluate(() => {
+      const host = document.querySelector('[data-artisania-widget-root]');
+      return Boolean(host && host.shadowRoot && host.shadowRoot.querySelector('.launcher'));
+    });
+    assert.equal(widgetMounted, true, 'Public contact widget should mount on the artisan website.');
+    await widgetPage.evaluate(() => document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.launcher').click());
+    const widgetOpened = await widgetPage.evaluate(() => !document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.panel').hidden);
+    assert.equal(widgetOpened, true, 'Public contact widget should open its contact panel.');
+    await widgetPage.evaluate(() => document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.close').click());
+    await widgetPage.close();
 
     console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore, V5.2 communication log/draft, V5.3 CSV bank import/manual reconciliation/backup, and mobile layout.');
   } finally {
