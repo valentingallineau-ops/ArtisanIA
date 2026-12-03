@@ -150,6 +150,32 @@ try {
   assert.deepEqual((await listA.json()).tenants.map(item => item.id), [tenantA.id]);
   assert.deepEqual((await listB.json()).tenants.map(item => item.id), [tenantB.id]);
 
+  const detailsA = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}`, { headers: { Cookie: cookieA } });
+  assert.equal(detailsA.status, 200);
+  assert.equal((await detailsA.json()).tenant.id, tenantA.id);
+
+  const createdClient = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Client confidentiel A", email: "client-a@example.invalid", phone: "0600000000" })
+  });
+  assert.equal(createdClient.status, 201);
+  const clientA = (await createdClient.json()).client;
+
+  const clientsA = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
+  assert.equal(clientsA.status, 200);
+  assert.deepEqual((await clientsA.json()).clients.map(item => item.id), [clientA.id]);
+
+  const crossTenantRead = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieB } });
+  assert.equal(crossTenantRead.status, 404, "A different tenant must not be readable.");
+
+  const crossTenantWrite = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ name: "Tentative non autorisée" })
+  });
+  assert.equal(crossTenantWrite.status, 404, "A different tenant must not be writable.");
+
   const invalidCompany = await fetch(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
