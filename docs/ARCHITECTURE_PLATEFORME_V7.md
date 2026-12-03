@@ -18,7 +18,7 @@ La production actuelle sur GitHub Pages et les données locales V1–V6 restent 
 ## 2. Espaces et domaines cibles
 
 - Site public : `artisania.fr` — présentation, aide et inscription.
-- Application artisan : `app.artisania.fr` — espace de travail connecté.
+- Application artisan : `app.artisania.fr` — espace de travail connecté. Le premier shell de connexion et d'espace entreprise est prototypé dans `app-v7/` ; il reste séparé de l'application V1–V6 jusqu'à validation de la migration.
 - Administration : `admin.artisania.fr` — console privée.
 - API : `api.artisania.fr` — authentification, données métier, widget.
 
@@ -42,6 +42,8 @@ Voir :
 - [Décision technique Cloudflare V7](DECISION_TECHNIQUE_CLOUDFLARE_V7.md)
 - [Étude d'hébergement V7](ETUDE_HEBERGEMENT_V7.md)
 - [Dictionnaire des données V1–V6](DICTIONNAIRE_DONNEES_V1_V6.md)
+- [Démarrer l'espace privé V7 en local](APP_V7_LOCALE.md)
+- [Intégration du widget V7](INTEGRATION_WIDGET_V7.md)
 
 ## 4. Architecture logique
 
