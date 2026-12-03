@@ -17,15 +17,11 @@ function startWrangler(config, port) {
 
 async function waitForServer(url, child) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (child.exitCode !== null) {
-      throw new Error("Wrangler exited before the local test server became ready.");
-    }
+    if (child.exitCode !== null) throw new Error("Wrangler exited before the local server became ready.");
     try {
       const response = await fetch(url);
       if (response.status < 500) return;
-    } catch {
-      // Wrangler is still starting its local runtime.
-    }
+    } catch {}
     await new Promise(resolve => setTimeout(resolve, 400));
   }
   throw new Error("Timed out while waiting for the local Wrangler server.");
@@ -33,17 +29,14 @@ async function waitForServer(url, child) {
 
 async function waitForVerificationUrl(child, email) {
   for (let attempt = 0; attempt < 50; attempt += 1) {
-    const lines = child.capturedOutput.split(/\r?\n/);
-    for (const line of lines) {
+    for (const line of child.capturedOutput.split(/\r?\n/)) {
       const marker = "AUTH_TEST_VERIFICATION ";
       const index = line.indexOf(marker);
       if (index < 0) continue;
       try {
         const payload = JSON.parse(line.slice(index + marker.length));
         if (payload.email === email && typeof payload.url === "string") return payload.url;
-      } catch {
-        // Wait for a complete log line.
-      }
+      } catch {}
     }
     await new Promise(resolve => setTimeout(resolve, 200));
   }
@@ -59,54 +52,49 @@ async function migrate(url) {
   return response.json();
 }
 
-async function createVerifiedUser(baseUrl, child, { name, email, password }) {
+async function createVerifiedUser(baseUrl, child, user) {
   const signup = await fetch(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
-    body: JSON.stringify({ name, email, password })
+    body: JSON.stringify(user)
   });
   assert.ok(signup.status < 300, `Local sign-up should succeed; received ${signup.status}: ${await signup.clone().text()}`);
 
   const blockedSignin = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ email: user.email, password: user.password })
   });
   assert.equal(blockedSignin.status, 403, "Unverified accounts must not receive a session.");
 
-  const verificationUrl = await waitForVerificationUrl(child, email);
+  const verificationUrl = await waitForVerificationUrl(child, user.email);
   const verification = await fetch(verificationUrl, { redirect: "manual" });
-  assert.ok(
-    verification.status === 302 || verification.status === 200,
-    `Email verification should succeed; received ${verification.status}: ${await verification.clone().text()}`
-  );
+  assert.ok(verification.status === 302 || verification.status === 200,
+    `Email verification should succeed; received ${verification.status}: ${await verification.clone().text()}`);
 
   const signin = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ email: user.email, password: user.password })
   });
   assert.equal(signin.status, 200, `Verified user should sign in; received ${signin.status}: ${await signin.clone().text()}`);
-  const rawCookie = signin.headers.get("set-cookie");
-  assert.ok(rawCookie, "Successful sign-in must set a session cookie.");
-  const sessionCookie = rawCookie.split(",").map(value => value.trim()).find(value => value.startsWith("better-auth.session_token=") || value.startsWith("__Secure-better-auth.session_token="));
+  const cookies = signin.headers.getSetCookie?.() || [signin.headers.get("set-cookie") || ""];
+  const sessionCookie = cookies.map(value => value.match(/(?:__Secure-)?better-auth\.session_token=[^;,]+/)?.[0]).find(Boolean);
   assert.ok(sessionCookie, "A Better Auth session cookie must be present.");
-  return sessionCookie.split(";")[0];
+  return sessionCookie;
 }
 
 const migrator = startWrangler("wrangler.auth-migrate.jsonc", 8790);
 try {
   const migrationUrl = "http://127.0.0.1:8790/";
   await waitForServer(migrationUrl, migrator);
-
   const first = await migrate(migrationUrl);
   assert.equal(first.ok, true);
   assert.equal(first.migrationMode, "local-only");
-  assert.ok(first.createdTables >= 4, "A fresh local D1 database must receive Better Auth core tables.");
-
+  assert.ok(first.createdTables >= 4);
   const second = await migrate(migrationUrl);
-  assert.equal(second.createdTables, 0, "A second migration run must not recreate tables.");
-  assert.equal(second.addedColumns, 0, "A second migration run must not add duplicate columns.");
+  assert.equal(second.createdTables, 0);
+  assert.equal(second.addedColumns, 0);
   console.log("Better Auth D1 migration passed: fresh and idempotent.");
 } finally {
   migrator.kill("SIGTERM");
@@ -117,14 +105,15 @@ try {
   const baseUrl = "http://127.0.0.1:8787";
   await waitForServer(`${baseUrl}/api/health`, api);
 
+  const stamp = Date.now();
   const userA = {
     name: "Entreprise test A",
-    email: `artisan-a-${Date.now()}@example.invalid`,
+    email: `artisan-a-${stamp}@example.invalid`,
     password: "Local-test-password-A-2026!"
   };
   const userB = {
     name: "Entreprise test B",
-    email: `artisan-b-${Date.now()}@example.invalid`,
+    email: `artisan-b-${stamp}@example.invalid`,
     password: "Local-test-password-B-2026!"
   };
 
@@ -164,21 +153,38 @@ try {
   const invalidCompany = await fetch(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
-    body: JSON.stringify({ name: " ".repeat(2) })
+    body: JSON.stringify({ name: "  " })
   });
   assert.equal(invalidCompany.status, 400);
 
-  const publicHealth = await fetch(`${baseUrl}/api/health`);
-  assert.equal(publicHealth.status, 200);
+  const noSession = await fetch(`${baseUrl}/api/v1/me`);
+  assert.equal(noSession.status, 401);
 
-  const signupDisabled = await fetch("http://127.0.0.1:8787/api/auth/sign-up/email", {
+  const logout = await fetch(`${baseUrl}/api/auth/sign-out`, {
+    method: "POST",
+    headers: { Cookie: cookieA }
+  });
+  assert.equal(logout.status, 200);
+  const afterLogout = await fetch(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
+  assert.equal(afterLogout.status, 401);
+
+  console.log("Better Auth full local flow passed: verification, sessions, sign-out, onboarding and tenant isolation.");
+} finally {
+  api.kill("SIGTERM");
+}
+
+const defaultApi = startWrangler("wrangler.jsonc", 8788);
+try {
+  const baseUrl = "http://127.0.0.1:8788";
+  await waitForServer(`${baseUrl}/api/health`, defaultApi);
+  const signupDisabled = await fetch(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "Blocked", email: "blocked@example.invalid", password: "Local-test-password!" })
   });
-  assert.ok(signupDisabled.status < 500, "This dedicated local test config is the only one with sign-ups enabled.");
-
-  console.log("Better Auth full local flow passed: verification gate, session cookies, tenant onboarding and isolation.");
+  assert.equal(signupDisabled.status, 503);
+  assert.equal((await signupDisabled.json()).error, "signups_disabled");
+  console.log("Default API configuration keeps public sign-up disabled.");
 } finally {
-  api.kill("SIGTERM");
+  defaultApi.kill("SIGTERM");
 }
