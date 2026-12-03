@@ -84,6 +84,17 @@ async function listTenants(user, env) {
   return result.results || [];
 }
 
+async function getTenantMembership(user, tenantId, env) {
+  return env.DB.prepare(
+    `SELECT t.id, t.name, t.timezone, t.status, m.role
+       FROM memberships m
+       JOIN tenants t ON t.id = m.tenant_id
+      WHERE m.tenant_id = ? AND m.user_id = ?
+        AND m.status = 'active' AND t.status = 'active'
+      LIMIT 1`
+  ).bind(tenantId, user.id).first();
+}
+
 async function createTenant(user, env, request) {
   const parsed = await readJson(request);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
@@ -113,12 +124,96 @@ async function createTenant(user, env, request) {
 
   try {
     await env.DB.batch(statements);
-  } catch (error) {
-    // A missing free plan is a server setup issue, not a client validation issue.
+  } catch {
     return json({ error: "tenant_creation_failed", message: "La création de l'entreprise n'a pas abouti. Aucun paiement n'a été effectué." }, 500);
   }
 
   return json({ tenant: { id, name, role: "owner", plan: "free" } }, 201);
+}
+
+async function getTenantDetails(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const subscription = await env.DB.prepare(
+    `SELECT s.plan_key, s.status, p.label AS plan_label, p.limits_json
+       FROM subscriptions s JOIN plans p ON p.plan_key = s.plan_key
+      WHERE s.tenant_id = ? ORDER BY s.created_at DESC LIMIT 1`
+  ).bind(tenantId).first();
+  return json({
+    tenant: {
+      id: membership.id,
+      name: membership.name,
+      timezone: membership.timezone,
+      role: membership.role,
+      plan: subscription?.plan_key || "free",
+      planLabel: subscription?.plan_label || "Gratuit",
+      subscriptionStatus: subscription?.status || "free"
+    }
+  });
+}
+
+async function listClients(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare(
+    `SELECT id, name, address, phone, email, notes, created_at, updated_at
+       FROM clients
+      WHERE tenant_id = ? AND archived_at IS NULL
+      ORDER BY name COLLATE NOCASE
+      LIMIT 500`
+  ).bind(tenantId).all();
+  return json({ clients: result.results || [] });
+}
+
+async function createClient(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 160) return json({ error: "client_name_required" }, 400);
+
+  const fields = ["address", "phone", "email", "notes"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    if (value === undefined || value === null || value === "") {
+      values[field] = null;
+    } else if (typeof value !== "string" || value.length > (field === "notes" ? 5000 : 500)) {
+      return json({ error: "invalid_client_field", field }, 400);
+    } else {
+      values[field] = value.trim() || null;
+    }
+  }
+
+  const id = crypto.randomUUID();
+  const auditId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO clients (tenant_id, id, name, address, phone, email, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(tenantId, id, name, values.address, values.phone, values.email, values.notes, now, now),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'client.created', 'client', ?, '{}', ?)"
+      ).bind(auditId, tenantId, user.id, id, now)
+    ]);
+  } catch {
+    return json({ error: "client_creation_failed" }, 500);
+  }
+
+  return json({
+    client: {
+      id, name, address: values.address, phone: values.phone,
+      email: values.email, notes: values.notes,
+      created_at: now, updated_at: now
+    }
+  }, 201);
 }
 
 export default {
@@ -127,9 +222,7 @@ export default {
     const origin = request.headers.get("Origin");
 
     if (request.method === "OPTIONS") {
-      if (!origin || !ALLOWED_ORIGINS.has(origin)) {
-        return json({ error: "origin_not_allowed" }, 403);
-      }
+      if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403);
       return withCors(new Response(null, { status: 204 }), origin);
     }
 
@@ -174,7 +267,25 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            response = json({ error: "not_found" }, 404);
+            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients))?$/);
+            if (!match) {
+              response = json({ error: "not_found" }, 404);
+            } else {
+              let tenantId;
+              try { tenantId = decodeURIComponent(match[1]); }
+              catch { response = json({ error: "not_found" }, 404); }
+              if (tenantId) {
+                if (!match[2] && request.method === "GET") {
+                  response = await getTenantDetails(session.user, tenantId, env);
+                } else if (match[2] === "clients" && request.method === "GET") {
+                  response = await listClients(session.user, tenantId, env);
+                } else if (match[2] === "clients" && request.method === "POST") {
+                  response = await createClient(session.user, tenantId, env, request);
+                } else {
+                  response = json({ error: "not_found" }, 404);
+                }
+              }
+            }
           }
         } catch {
           response = json({ error: "internal_error" }, 500);
