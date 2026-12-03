@@ -211,6 +211,23 @@ try {
   assert.equal(prospectsA.status, 200);
   assert.deepEqual((await prospectsA.json()).prospects.map(item => item.id), [prospectA.id]);
 
+  const updatedProspectResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects/${prospectA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "à_contacter", next_contact_at: "2026-12-05" })
+  });
+  assert.equal(updatedProspectResponse.status, 200);
+  const updatedProspect = (await updatedProspectResponse.json()).prospect;
+  assert.equal(updatedProspect.status, "à_contacter");
+  assert.equal(updatedProspect.next_contact_at, "2026-12-05");
+
+  const crossTenantProspectUpdate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects/${prospectA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ status: "modifié sans autorisation" })
+  });
+  assert.equal(crossTenantProspectUpdate.status, 404, "A different tenant must not update a prospect.");
+
   const crossTenantProspectRead = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieB } });
   assert.equal(crossTenantProspectRead.status, 404, "A different tenant must not read prospects.");
   const crossTenantProspectWrite = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, {
