@@ -39,8 +39,8 @@ Les premières routes de données sont reliées à l'authentification :
 - `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
 - `GET /api/v1/tenants/:tenantId/clients` : liste des clients de cette entreprise.
 - `POST /api/v1/tenants/:tenantId/clients`
-- `GET /api/v1/tenants/:tenantId/jobs` et `POST /api/v1/tenants/:tenantId/jobs`
-- `GET /api/v1/tenants/:tenantId/tasks` et `POST /api/v1/tenants/:tenantId/tasks` : ajout d'un client et journalisation de l'action.
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/jobs` (PATCH sur un identifiant de chantier)
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/tasks` (PATCH sur un identifiant de tâche) : ajout d'un client et journalisation de l'action.
 - `GET /api/v1/tenants/:tenantId/prospects` : liste des prospects de cette entreprise.
 - `POST /api/v1/tenants/:tenantId/prospects` : ajout d'un prospect et journalisation de l'action.
 - `PATCH /api/v1/tenants/:tenantId/prospects/:prospectId` : mise à jour contrôlée des coordonnées, du besoin, du statut et de la prochaine relance.
@@ -88,7 +88,7 @@ Les identifiants utilisés dans la CI sont temporaires et propres aux tests. Auc
 
 ## 7. Étape suivante
 
-Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Les routes de lecture, création et mise à jour des prospects, ainsi que la lecture/création des chantiers et tâches, sont ajoutées et restent à valider par la CI. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
+Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Les routes de lecture, création et mise à jour des prospects, ainsi que la lecture, création et mise à jour des chantiers et tâches, sont ajoutées et restent à valider par la CI. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
 
 ## 8. Action utilisateur
 
