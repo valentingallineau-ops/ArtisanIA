@@ -140,7 +140,7 @@ const { chromium } = require("playwright");
     await page.getByText("Aperçu local prêt. Rien n'a été envoyé.", { exact: true }).waitFor();
     assert.equal(await page.locator("#migration-count-clients").textContent(), "2");
     assert.equal(await page.locator("#migration-count-purchaseLists").textContent(), "2");
-    assert.equal(await page.locator("#migration-total").textContent(), "11");
+    assert.equal(await page.locator("#migration-total").textContent(), "12");
     await page.locator('[data-view="widget-installations"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="label"]').fill("Site atelier");
