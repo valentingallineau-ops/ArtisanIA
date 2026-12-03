@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101d3b">
+  <title>ArtisanIA — Espace professionnel</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="ArtisanIA accueil">
+      <span class="brand-mark">A</span>
+      <span><strong>ArtisanIA</strong><small>ASSISTANT PROFESSIONNEL</small></span>
+    </a>
+    <div class="topbar-right">
+      <span id="connection-state" class="connection-state">Connexion sécurisée</span>
+      <button id="logout-button" class="button button-quiet" type="button" hidden>Se déconnecter</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="login-view" class="auth-layout">
+      <div class="auth-intro">
+        <p class="eyebrow">Votre activité, mieux organisée</p>
+        <h1>Votre entreprise.<br><span>Un seul espace.</span></h1>
+        <p class="intro-copy">Retrouvez vos clients, vos chantiers, vos demandes entrantes et vos actions au même endroit.</p>
+        <div class="intro-points">
+          <div><span class="point-icon">01</span><span><strong>Un espace professionnel</strong><small>Vos données restent séparées de celles des autres entreprises.</small></span></div>
+          <div><span class="point-icon">02</span><span><strong>Un assistant connecté</strong><small>Les demandes et les informations alimentent votre suivi commercial.</small></span></div>
+          <div><span class="point-icon">03</span><span><strong>Une base évolutive</strong><small>Un accès conçu pour ordinateur, tablette et téléphone.</small></span></div>
+        </div>
+      </div>
+      <div class="auth-card">
+        <div class="card-heading">
+          <p class="eyebrow">Espace artisan</p>
+          <h2>Se connecter</h2>
+          <p>Accédez à votre espace ArtisanIA.</p>
+        </div>
+        <form id="login-form" class="stack-form">
+          <label>Email professionnel<input name="email" type="email" autocomplete="username" required placeholder="vous@entreprise.fr"></label>
+          <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="Votre mot de passe"></label>
+          <button class="button button-primary button-wide" type="submit">Accéder à mon espace</button>
+          <p id="login-message" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <div class="auth-divider"><span>Première connexion ?</span></div>
+        <div class="signup-notice">
+          <strong>Les inscriptions sont préparées</strong>
+          <p>La création publique de comptes reste fermée pendant la phase de test. Aucun compte ne sera créé sans activation explicite.</p>
+        </div>
+        <p class="small-note">Prototype V7 · Aucune donnée de démonstration n'est chargée dans votre compte.</p>
+      </div>
+    </section>
+
+    <section id="onboarding-view" class="onboarding-layout" hidden>
+      <div class="onboarding-card">
+        <p class="eyebrow">Configuration initiale</p>
+        <h1>Créons votre espace entreprise.</h1>
+        <p>Votre espace sera privé et séparé des autres entreprises. Vous pourrez ensuite y retrouver vos clients, chantiers et demandes.</p>
+        <form id="company-form" class="stack-form">
+          <label>Nom de l'entreprise<input name="name" maxlength="120" required placeholder="Ex. : Martin Charpente"></label>
+          <button class="button button-primary button-wide" type="submit">Créer mon espace</button>
+          <p id="company-message" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="workspace-view" class="workspace" hidden>
+      <aside class="sidebar">
+        <div class="company-switcher">
+          <span class="company-avatar" id="company-avatar">A</span>
+          <span><strong id="company-name">Mon entreprise</strong><small id="user-email">Compte connecté</small></span>
+          <select id="tenant-switcher" aria-label="Changer d'entreprise" hidden></select>
+        </div>
+        <nav id="main-navigation" class="main-navigation" aria-label="Navigation principale">
+          <button class="nav-link active" type="button" data-view="overview"><span>⌂</span>Vue d'ensemble</button>
+          <p class="nav-label">GESTION</p>
+          <button class="nav-link" type="button" data-view="clients"><span>♙</span>Clients</button>
+          <button class="nav-link" type="button" data-view="prospects"><span>◉</span>Prospects</button>
+          <button class="nav-link" type="button" data-view="jobs"><span>⌂</span>Chantiers</button>
+          <button class="nav-link" type="button" data-view="tasks"><span>✓</span>Tâches</button>
+          <button class="nav-link" type="button" data-view="inbound-requests"><span>✉</span>Demandes reçues</button>
+          <button class="nav-link" type="button" data-view="calendar-events"><span>▦</span>Agenda</button>
+          <p class="nav-label">ENTREPRISE</p>
+          <button class="nav-link" type="button" data-view="suppliers"><span>▤</span>Fournisseurs</button>
+          <button class="nav-link" type="button" data-view="invoices"><span>€</span>Factures</button>
+          <button class="nav-link" type="button" data-view="expenses"><span>↘</span>Dépenses</button>
+          <button class="nav-link" type="button" data-view="widget-installations"><span>⌘</span>Agent de contact</button>
+        </nav>
+        <div class="sidebar-footer"><span class="status-dot"></span>Environnement de développement</div>
+      </aside>
+
+      <div class="workspace-main">
+        <div class="workspace-header">
+          <div><p class="eyebrow" id="view-eyebrow">VOTRE ACTIVITÉ</p><h1 id="view-title">Vue d'ensemble</h1><p id="view-description">Les informations importantes de votre entreprise.</p></div>
+          <div class="header-actions"><span class="secure-pill">Données privées</span><button id="refresh-button" class="button button-quiet" type="button">Actualiser</button></div>
+        </div>
+        <div id="workspace-message" class="workspace-message" role="status" aria-live="polite"></div>
+        <div id="overview-content" class="overview-content">
+          <div class="stat-grid">
+            <article class="stat-card"><span>Clients actifs</span><strong id="stat-clients">—</strong><small>Fiches clients</small></article>
+            <article class="stat-card"><span>Prospects</span><strong id="stat-prospects">—</strong><small>Suivi commercial</small></article>
+            <article class="stat-card"><span>Chantiers</span><strong id="stat-jobs">—</strong><small>Activité en cours</small></article>
+            <article class="stat-card"><span>Demandes reçues</span><strong id="stat-inbound">—</strong><small>Depuis vos canaux de contact</small></article>
+          </div>
+          <div class="welcome-grid">
+            <article class="welcome-card welcome-primary"><p class="eyebrow">ArtisanIA V7</p><h2>Un espace de travail connecté.</h2><p>Cette première interface utilise l'API sécurisée et la base locale de développement. Les modules seront raccordés progressivement sans effacer vos données V1–V6.</p></article>
+            <article class="welcome-card"><p class="eyebrow">À configurer</p><h2>Agent de contact</h2><p>Préparez le widget de votre site et choisissez les domaines autorisés.</p><button class="text-button" type="button" data-open-view="widget-installations">Configurer le widget <span>→</span></button></article>
+          </div>
+          <article class="panel-card"><div class="panel-heading"><div><h2>Dernières demandes</h2><p>Les nouveaux contacts de votre entreprise.</p></div><button class="text-button" type="button" data-open-view="inbound-requests">Voir les demandes →</button></div><div id="recent-requests" class="record-list"><p class="empty-state">Chargement…</p></div></article>
+        </div>
+        <section id="resource-content" class="resource-content" hidden>
+          <div class="resource-toolbar"><div><span id="resource-count" class="resource-count"></span></div><button id="create-record-button" class="button button-primary" type="button" hidden>+ Ajouter</button></div>
+          <div id="record-list" class="record-grid"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="record-dialog" class="record-dialog">
+    <form id="record-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">Nouvel élément</p><h2 id="dialog-title">Ajouter</h2></div><button class="icon-button" value="cancel" aria-label="Fermer" type="submit">×</button></div>
+      <div id="dialog-fields" class="dialog-fields"></div>
+      <p id="dialog-message" class="form-message" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button class="button button-quiet" value="cancel" type="submit">Annuler</button><button id="save-record-button" class="button button-primary" type="button">Enregistrer</button></div>
+    </form>
+  </dialog>
+  <footer class="app-footer">ArtisanIA · Prototype V7 non déployé · Vos données locales V1–V6 ne sont pas modifiées.</footer>
+</body>
+</html>
