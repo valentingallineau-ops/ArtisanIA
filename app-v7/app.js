@@ -109,7 +109,7 @@
       title: "Agent de contact", description: "Préparez le widget de contact de votre site internet.", key: "widgets",
       fields: [
         { name: "label", label: "Nom de l'installation", required: true, maxLength: 80, value: "Site principal" },
-        { name: "allowed_origins", label: "Domaines autorisés (une origine par ligne)", type: "textarea", required: true, placeholder: "https://www.mon-atelier.fr", maxLength: 255 }
+        { name: "allowed_origins", label: "Domaines autorisés (une origine par ligne)", type: "textarea", required: true, placeholder: "https://www.mon-atelier.fr", maxLength: 2000 }
       ],
       heading: item => item.label || "Widget",
       detail: item => (item.allowed_origins || []).join(" · "),
@@ -485,6 +485,7 @@
   $("#create-record-button").addEventListener("click", () => openCreateDialog(state.view));
   $("#save-record-button").addEventListener("click", saveRecord);
   $("#record-form").addEventListener("submit", event => event.preventDefault());
+  document.querySelectorAll("#record-dialog [value=cancel]").forEach(button => button.addEventListener("click", () => $("#record-dialog").close()));
 
   loadSession().catch(error => showLogin(error.message.includes("session") ? "" : error.message));
 })();
