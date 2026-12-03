@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
 
 const token = process.env.LOCAL_MIGRATION_TOKEN;
 if (!token) throw new Error("LOCAL_MIGRATION_TOKEN is required for the local-only test.");
@@ -62,7 +61,7 @@ async function waitForClose(child, timeoutMs) {
 }
 
 async function stopWrangler(child) {
-  if (child.exitCode !== null && child.signalCode !== null) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
   signalWranglerTree(child, "SIGTERM");
   const closed = await waitForClose(child, 5000);
   if (!closed) {
