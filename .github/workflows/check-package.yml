@@ -22,6 +22,9 @@ on:
       - 'manifest.webmanifest'
       - 'assets/**'
       - 'tests/**'
+      - 'wrangler*.jsonc'
+      - 'package.json'
+      - '.dev.vars.example'
       - '.github/workflows/check-package.yml'
 
 jobs:
@@ -55,7 +58,14 @@ jobs:
         run: |
           npm install
           npm install --no-save playwright
-      - name: Test V7 API worker
+      - name: Create temporary local-only auth secrets
+        run: |
+          printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .dev.vars
+      - name: Apply V7 business schema to local D1
+        run: npm run db:migrate:local
+      - name: Test Better Auth against local D1
+        run: npm run api:test:d1
+      - name: Test V7 API worker guards
         run: npm run api:test
       - name: Validate Cloudflare Worker bundle (dry run only)
         run: npx wrangler deploy --dry-run
