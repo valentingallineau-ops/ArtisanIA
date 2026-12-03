@@ -197,6 +197,29 @@ try {
   });
   assert.equal(crossTenantWrite.status, 404, "A different tenant must not be writable.");
 
+  console.log("auth-test: testing tenant-scoped prospect endpoints");
+  const createdProspect = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Prospect confidentiel A", email: "prospect-a@example.invalid", need: "Réfection toiture" })
+  });
+  assert.equal(createdProspect.status, 201);
+  const prospectA = (await createdProspect.json()).prospect;
+  assert.equal(prospectA.name, "Prospect confidentiel A");
+
+  const prospectsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieA } });
+  assert.equal(prospectsA.status, 200);
+  assert.deepEqual((await prospectsA.json()).prospects.map(item => item.id), [prospectA.id]);
+
+  const crossTenantProspectRead = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieB } });
+  assert.equal(crossTenantProspectRead.status, 404, "A different tenant must not read prospects.");
+  const crossTenantProspectWrite = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ name: "Tentative prospect non autorisée" })
+  });
+  assert.equal(crossTenantProspectWrite.status, 404, "A different tenant must not write prospects.");
+
   const invalidCompany = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
