@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 
 const token = process.env.LOCAL_MIGRATION_TOKEN;
@@ -16,19 +16,62 @@ function startWrangler(config, port) {
   const child = spawn("npx", [
     "wrangler", "dev", "--config", config, "--local",
     "--ip", "127.0.0.1", "--port", String(port)
-  ], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
+  ], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: process.env,
+    // A dedicated process group lets CI stop Wrangler and its workerd children together.
+    detached: process.platform !== "win32"
+  });
   child.capturedOutput = "";
   child.stdout.on("data", chunk => { child.capturedOutput += chunk.toString(); });
   child.stderr.on("data", chunk => { child.capturedOutput += chunk.toString(); });
   return child;
 }
 
+function signalWranglerTree(child, signal) {
+  if (!child.pid) return;
+  if (process.platform === "win32") {
+    if (signal === "SIGKILL") {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" });
+    } else {
+      // Windows does not support POSIX process groups; taskkill /T is used for final cleanup.
+      child.kill(signal);
+    }
+    return;
+  }
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    try { child.kill(signal); } catch {}
+  }
+}
+
+async function waitForClose(child, timeoutMs) {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  return new Promise(resolve => {
+    const onClose = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      child.off("close", onClose);
+      resolve(false);
+    }, timeoutMs);
+    child.once("close", onClose);
+  });
+}
+
 async function stopWrangler(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const closed = once(child, "close").catch(() => []);
-  child.kill("SIGTERM");
-  await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 8000))]);
-  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  if (child.exitCode !== null && child.signalCode !== null) return;
+  signalWranglerTree(child, "SIGTERM");
+  const closed = await waitForClose(child, 5000);
+  if (!closed) {
+    signalWranglerTree(child, "SIGKILL");
+    await waitForClose(child, 2000);
+  }
+  // Do not leave inherited pipes open if a platform fails to report process closure.
+  child.stdout?.destroy();
+  child.stderr?.destroy();
 }
 
 async function waitForServer(url, child) {
