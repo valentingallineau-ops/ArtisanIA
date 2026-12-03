@@ -692,10 +692,10 @@ async function updateInboundRequest(user, tenantId, requestId, env, request) {
     if (!linked) return json({ error: "prospect_not_found" }, 404);
   }
   const now = new Date().toISOString(), auditId = crypto.randomUUID();
-  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
   try {
     await env.DB.batch([
-      env.DB.prepare(\`UPDATE inbound_requests SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,requestId),
+      env.DB.prepare(`UPDATE inbound_requests SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,requestId),
       env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'inbound_request.updated','inbound_request',?,?,?)").bind(auditId,tenantId,user.id,requestId,JSON.stringify({ fields }),now)
     ]);
   } catch { return json({ error: "inbound_request_update_failed" }, 500); }
