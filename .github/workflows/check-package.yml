@@ -68,7 +68,7 @@ jobs:
         run: |
           AUTH_SECRET="$(openssl rand -hex 32)"
           LOCAL_TOKEN="$(openssl rand -hex 32)"
-          printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\n' "$AUTH_SECRET" "$LOCAL_TOKEN" > .dev.vars
+          printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\nAUTH_TEST_MODE=true\n' "$AUTH_SECRET" "$LOCAL_TOKEN" > .dev.vars
           echo "LOCAL_MIGRATION_TOKEN=$LOCAL_TOKEN" >> "$GITHUB_ENV"
       - name: Apply V7 business schema to local D1
         run: npm run db:migrate:local
