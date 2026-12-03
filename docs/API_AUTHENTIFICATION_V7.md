@@ -29,7 +29,22 @@ Références :
 - `tests/api-worker.test.mjs` : tests unitaires du routage, de la fermeture par défaut et de CORS.
 - `tests/auth-d1-integration.mjs` : test de bout en bout local de la migration D1 et du routage Better Auth.
 
-## 3. Sécurité par défaut
+## 3. Première API métier cloisonnée
+
+Les premières routes de données sont reliées à l'authentification :
+
+- `GET /api/v1/me` : profil de l'utilisateur et entreprises auxquelles il appartient.
+- `GET /api/v1/tenants` : liste des entreprises accessibles par la session.
+- `POST /api/v1/tenants` : création d'une entreprise, adhésion propriétaire et forfait gratuit dans une seule opération D1.
+- `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
+- `GET /api/v1/tenants/:tenantId/clients` : liste des clients de cette entreprise.
+- `POST /api/v1/tenants/:tenantId/clients` : ajout d'un client et journalisation de l'action.
+
+Les routes métier recherchent systématiquement une adhésion active entre l'utilisateur connecté et l'entreprise demandée. Un utilisateur d'une autre entreprise reçoit une réponse 404 et ne peut ni lire ni créer de client dans cette entreprise. Les champs sont validés, les corps JSON sont limités en taille et les écritures client + journal d'audit sont regroupées dans un batch D1.
+
+Ces routes constituent la première tranche technique de synchronisation CRM ; elles ne sont pas encore reliées à l'interface V6 et ne remplacent pas encore les données locales.
+
+## 4. Sécurité par défaut
 
 - Les inscriptions publiques restent désactivées (`AUTH_SIGNUPS_ENABLED=false`).
 - L'email doit être vérifié avant qu'un compte puisse utiliser le parcours normal de connexion.
@@ -41,7 +56,7 @@ Références :
 - Les origines CORS sont limitées aux domaines ArtisanIA prévus et aux hôtes locaux.
 - Le widget sur des sites tiers aura un endpoint public distinct avec validation d'origine, anti-spam et limites propres.
 
-## 4. Ce qui n'est pas encore activé
+## 5. Ce qui n'est pas encore activé
 
 - Aucun compte utilisateur ne peut encore être créé publiquement.
 - L'envoi réel des emails de vérification et de récupération n'est pas configuré. Le test local capture les liens de vérification dans la sortie du Worker, sans envoyer de message.
@@ -50,7 +65,7 @@ Références :
 - Aucun paiement, abonnement payant ou moyen de paiement n'est intégré.
 - La liste CORS et les domaines sont des cibles de conception à confirmer.
 
-## 5. Tests locaux automatisés
+## 6. Tests locaux automatisés
 
 La CI réalise maintenant les étapes suivantes sur une D1 simulée locale :
 
@@ -61,14 +76,14 @@ La CI réalise maintenant les étapes suivantes sur une D1 simulée locale :
 5. Démarrer le Worker API sur la même D1 locale.
 6. Dans une configuration locale dédiée, créer deux comptes de test, vérifier les emails via une boîte de test locale, bloquer la connexion avant vérification, puis vérifier la connexion et les cookies de session.
 7. Créer deux entreprises distinctes et vérifier que chaque compte ne voit que sa propre entreprise.
-8. Vérifier la déconnexion, le refus des routes privées sans session et le maintien du blocage des inscriptions dans la configuration API normale.
+8. Vérifier la déconnexion, le refus des routes privées sans session et le maintien du blocage des inscriptions dans la configuration API normale.\n9. Créer un client dans l'entreprise A et prouver que l'entreprise B ne peut ni le lire ni écrire dans A.
 
 Les identifiants utilisés dans la CI sont temporaires et propres aux tests. Aucun secret réel ni compte cloud n'est nécessaire.
 
-## 6. Étape suivante
+## 7. Étape suivante
 
 Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
 
-## 7. Action utilisateur
+## 8. Action utilisateur
 
 Aucune action utilisateur n'est requise maintenant. Ne pas créer de compte Cloudflare, ne pas déployer, ne pas saisir de moyen de paiement et ne pas activer les inscriptions. Le premier moment où une action sera demandée sera annoncé explicitement avec son utilité, son coût éventuel et les étapes exactes.
