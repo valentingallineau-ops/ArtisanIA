@@ -13,12 +13,12 @@ function http(url, options = {}) {
 
 function executeLocalSql(sql) {
   const result = spawnSync("npx", [
-    "wrangler", "d1", "execute", "artisania-local", "--local",
-    "--config", "wrangler.auth-test.jsonc", "--command", sql
+    "wrangler", "--config", "wrangler.auth-test.jsonc", "d1", "execute", "artisania-local", "--local", "--command", sql
   ], { encoding: "utf8", timeout: 30_000 });
   if (result.error || result.status !== 0) {
     throw new Error("Local D1 SQL setup failed: " + (result.stderr || result.error?.message || result.stdout));
   }
+  console.log("auth-test: local D1 role seed output", result.stdout.trim());
   return result.stdout;
 }
 
