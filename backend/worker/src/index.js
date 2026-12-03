@@ -275,6 +275,58 @@ async function createProspect(user, tenantId, env, request) {
   return json({ prospect: { id, name, ...values, created_at: now, updated_at: now } }, 201);
 }
 
+async function updateProspect(user, tenantId, prospectId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) {
+    return json({ error: "forbidden" }, 403);
+  }
+
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const allowed = ["name", "phone", "email", "origin", "need", "status", "next_contact_at", "notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) {
+    return json({ error: "invalid_prospect_update" }, 400);
+  }
+
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const maxLength = field === "notes" || field === "need" ? 5000 : field === "name" ? 160 : 500;
+    if (typeof value !== "string" || value.length > maxLength || (field === "name" && !value.trim())) {
+      return json({ error: "invalid_prospect_field", field }, 400);
+    }
+    values[field] = value.trim() || null;
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM prospects WHERE tenant_id = ? AND id = ? AND archived_at IS NULL LIMIT 1"
+  ).bind(tenantId, prospectId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+
+  const now = new Date().toISOString();
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
+  const auditId = crypto.randomUUID();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE prospects SET ${assignments} WHERE tenant_id = ? AND id = ?`)
+        .bind(...fields.map(field => values[field]), now, tenantId, prospectId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'prospect.updated', 'prospect', ?, ?, ?)"
+      ).bind(auditId, tenantId, user.id, prospectId, JSON.stringify({ fields }), now)
+    ]);
+  } catch {
+    return json({ error: "prospect_update_failed" }, 500);
+  }
+
+  const updated = await env.DB.prepare(
+    "SELECT id, name, phone, email, origin, need, status, next_contact_at, notes, created_at, updated_at FROM prospects WHERE tenant_id = ? AND id = ?"
+  ).bind(tenantId, prospectId).first();
+  return json({ prospect: updated });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -344,6 +396,9 @@ export default {
                   response = await listProspects(session.user, tenantId, env);
                 } else if (match[2] === "prospects" && request.method === "POST") {
                   response = await createProspect(session.user, tenantId, env, request);
+                } else if (match[2] === "prospects" && request.method === "PATCH") {
+                  const prospectId = url.pathname.split("/").at(-1);
+                  response = await updateProspect(session.user, tenantId, prospectId, env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
