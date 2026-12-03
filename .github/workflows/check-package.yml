@@ -59,6 +59,10 @@ jobs:
         run: node --check widget/v1.js
       - name: Check V7 workspace JavaScript syntax
         run: node --check app-v7/app.js
+      - name: Check V7 admin console JavaScript syntax
+        run: node --check admin-v7/admin.js
+      - name: Check V7 browser test syntax
+        run: node --check tests/browser_smoke_v7.cjs
       - name: Check platform admin JavaScript syntax
         run: node --check admin-v7/app.js
       - name: Check app integration and offline cache
@@ -96,12 +100,14 @@ jobs:
         run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
+      - name: Run V7 workspace and admin browser smoke test
+        run: node tests/browser_smoke_v7.cjs
       - name: Run V6 contact agent test
         run: node tests/contact-agent-v6.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V6-complete.zip index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg README_V5.md README_V6.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js contact-agent-v6.js
+        run: zip -r ArtisanIA-V7-platform-prototype.zip README_V5.md README_V6.md README_V7.md index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js contact-agent-v6.js app-v7 admin-v7 site-v7 backend docs widget tests wrangler.jsonc wrangler.auth-test.jsonc wrangler.auth-migrate.jsonc package.json .dev.vars.example .gitignore
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtisanIA-V6-complete
-          path: ArtisanIA-V6-complete.zip
+          name: ArtisanIA-V7-platform-prototype
+          path: ArtisanIA-V7-platform-prototype.zip
           retention-days: 30

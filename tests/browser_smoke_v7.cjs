@@ -1,0 +1,83 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  let signedIn = false;
+  const tenant = { id: "tenant-test-1", name: "Atelier de test", role: "owner", plan: "free" };
+  const clients = [];
+  const widgets = [];
+  const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", member_count: 1, created_at: "2026-12-03" }];
+  const pageApi = async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
+    const send = (status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (path === "/api/auth/sign-in/email" && method === "POST") { signedIn = true; return send(200, { token: "mock-session" }); }
+    if (path === "/api/auth/sign-out" && method === "POST") { signedIn = false; return send(200, { success: true }); }
+    if (path === "/api/v1/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-test", name: "Test", email: "artisan@example.test" }, memberships: [] }) : send(401, { error: "authentication_required" });
+    if (path === "/api/v1/tenants" && method === "GET") return send(200, { tenants: signedIn && tenant ? [tenant] : [] });
+    if (path === "/api/v1/tenants" && method === "POST") return send(201, { tenant });
+    if (path === "/api/v1/platform/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-admin" }, role: "platform_admin" }) : send(401, { error: "authentication_required" });
+    if (path === "/api/v1/platform/overview" && method === "GET") return send(200, { overview: { tenants: 1, active_users: 1, inbound_requests: 2, active_subscriptions: 1 } });
+    if (path === "/api/v1/platform/tenants" && method === "GET") return send(200, { tenants: platformTenants });
+    if (path === "/api/v1/platform/audit-events" && method === "GET") return send(200, { events: [{ action: "tenant.created", entity_type: "tenant", entity_id: tenant.id, created_at: "2026-12-03" }] });
+    const statusMatch = path.match(/^\/api\/v1\/platform\/tenants\/([^/]+)\/status$/);
+    if (statusMatch && method === "PATCH") { platformTenants[0].status = JSON.parse(req.postData()).status; return send(200, { tenant: { id: tenant.id, status: platformTenants[0].status } }); }
+    const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|inbound-requests|widget-installations)$/);
+    if (resourceMatch) {
+      const resource = resourceMatch[2];
+      if (resource === "clients" && method === "GET") return send(200, { clients });
+      if (resource === "clients" && method === "POST") { const item = { id: "client-test", ...JSON.parse(req.postData()) }; clients.push(item); return send(201, { client: item }); }
+      if (resource === "prospects" && method === "GET") return send(200, { prospects: [] });
+      if (resource === "jobs" && method === "GET") return send(200, { jobs: [] });
+      if (resource === "inbound-requests" && method === "GET") return send(200, { requests: [] });
+      if (resource === "widget-installations" && method === "GET") return send(200, { widgets });
+      if (resource === "widget-installations" && method === "POST") { const item = { id: "widget-test", public_id: "a".repeat(64), status: "disabled", ...JSON.parse(req.postData()) }; widgets.push(item); return send(201, { widget: item }); }
+    }
+    const widgetPatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/widget-installations\/([^/]+)$/);
+    if (widgetPatch && method === "PATCH") { const item = widgets[0]; Object.assign(item, JSON.parse(req.postData())); return send(200, { widget: item }); }
+    return send(404, { error: "not_found", path, method });
+  };
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.route("http://127.0.0.1:8787/**", pageApi);
+    await page.goto("http://127.0.0.1:4173/app-v7/", { waitUntil: "domcontentloaded" });
+    await page.locator("#login-form [name=email]").fill("artisan@example.test");
+    await page.locator("#login-form [name=password]").fill("Local-test-password!");
+    await page.locator("#login-form button[type=submit]").click();
+    await page.getByText("Créons votre espace entreprise.").waitFor();
+    await page.locator("#company-form [name=name]").fill(tenant.name);
+    await page.locator("#company-form button[type=submit]").click();
+    await page.getByRole("heading", { name: "Vue d'ensemble" }).waitFor();
+    await page.locator('[data-view="clients"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="name"]').fill("Client navigateur V7");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Client navigateur V7", { exact: true }).waitFor();
+    await page.locator('[data-view="widget-installations"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="label"]').fill("Site atelier");
+    await page.locator('#dialog-fields [name="allowed_origins"]').fill("https://atelier.example");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Site atelier", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Activer" }).click();
+    await page.getByText("Widget activé pour les domaines autorisés.").waitFor();
+
+    signedIn = false;
+    const adminPage = await context.newPage();
+    await adminPage.route("http://127.0.0.1:8787/**", pageApi);
+    await adminPage.goto("http://127.0.0.1:4173/admin-v7/", { waitUntil: "domcontentloaded" });
+    await adminPage.locator('#login-form [name="email"]').fill("admin@example.test");
+    await adminPage.locator('#login-form [name="password"]').fill("Local-admin-password!");
+    await adminPage.locator('#login-form button[type="submit"]').click();
+    await adminPage.getByRole("heading", { name: "Administration" }).waitFor();
+    await adminPage.getByText("Atelier de test", { exact: true }).waitFor();
+    await adminPage.getByRole("button", { name: "Suspendre" }).click();
+    adminPage.once("dialog", dialog => dialog.accept());
+    await adminPage.getByRole("button", { name: "Suspendre" }).click().catch(() => {});
+    await adminPage.getByText("suspended", { exact: true }).waitFor();
+    console.log("V7 browser smoke test passed: artisan login, onboarding, client, widget and platform admin.");
+  } finally {
+    await browser.close();
+  }
+})();
