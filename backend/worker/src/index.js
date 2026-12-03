@@ -1145,7 +1145,7 @@ export default {
                   response = await archiveClient(session.user, tenantId, decodeURIComponent(match[3]), env);
                 } else if (match[2] === "prospects" && request.method === "GET") {
                   response = await listProspects(session.user, tenantId, env);
-                } else if (match[2] === "prospects" && request.method === "POST") {
+                } else if (match[2] === "prospects" && !match[3] && request.method === "POST") {
                   response = await createProspect(session.user, tenantId, env, request);
                 } else if (match[2] === "prospects" && match[3]?.endsWith("/convert") && request.method === "POST") {
                   response = await convertProspectToClient(session.user, tenantId, decodeURIComponent(match[3].slice(0, -8)), env);
