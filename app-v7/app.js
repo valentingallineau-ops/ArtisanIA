@@ -1,0 +1,490 @@
+(() => {
+  "use strict";
+
+  const API_BASE = window.ARTISANIA_API_BASE ||
+    (["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8787" : "https://api.artisania.fr");
+  const $ = selector => document.querySelector(selector);
+  const state = { user: null, tenants: [], tenant: null, cache: {}, view: "overview" };
+
+  const resources = {
+    clients: {
+      title: "Clients", description: "Les personnes et entreprises que vous accompagnez.", key: "clients",
+      fields: [
+        { name: "name", label: "Nom du client", required: true, maxLength: 160 },
+        { name: "phone", label: "Téléphone", type: "tel", maxLength: 80 },
+        { name: "email", label: "Email", type: "email", maxLength: 254 },
+        { name: "address", label: "Adresse", maxLength: 500 },
+        { name: "notes", label: "Notes", type: "textarea", maxLength: 5000 }
+      ],
+      heading: item => item.name,
+      detail: item => [item.phone, item.email, item.address].filter(Boolean).join(" · "),
+      tags: item => []
+    },
+    prospects: {
+      title: "Prospects", description: "Vos nouvelles opportunités et leur suivi commercial.", key: "prospects",
+      fields: [
+        { name: "name", label: "Nom du prospect", required: true, maxLength: 160 },
+        { name: "phone", label: "Téléphone", type: "tel", maxLength: 80 },
+        { name: "email", label: "Email", type: "email", maxLength: 254 },
+        { name: "need", label: "Besoin exprimé", type: "textarea", maxLength: 5000 },
+        { name: "status", label: "Statut", type: "select", options: ["nouveau", "à_contacter", "en_cours", "devis_envoyé"], value: "nouveau" }
+      ],
+      heading: item => item.name,
+      detail: item => item.need || [item.phone, item.email].filter(Boolean).join(" · "),
+      tags: item => [item.status, item.next_contact_at].filter(Boolean)
+    },
+    jobs: {
+      title: "Chantiers", description: "Les chantiers et projets rattachés à votre entreprise.", key: "jobs",
+      fields: [
+        { name: "title", label: "Nom du chantier", required: true, maxLength: 200 },
+        { name: "address", label: "Adresse du chantier", maxLength: 500 },
+        { name: "status", label: "Statut", type: "select", options: ["à_planifier", "en_cours", "termine", "en_attente"], value: "à_planifier" },
+        { name: "start_date", label: "Date de début", type: "date" },
+        { name: "end_date", label: "Date de fin", type: "date" },
+        { name: "notes", label: "Notes", type: "textarea", maxLength: 5000 }
+      ],
+      heading: item => item.title,
+      detail: item => item.address || "Chantier",
+      tags: item => [item.status, item.start_date].filter(Boolean)
+    },
+    tasks: {
+      title: "Tâches", description: "Les actions à réaliser et leurs échéances.", key: "tasks",
+      fields: [
+        { name: "title", label: "Action à réaliser", required: true, maxLength: 200 },
+        { name: "due_date", label: "Échéance", type: "date" },
+        { name: "priority", label: "Priorité", type: "select", options: ["basse", "normale", "haute", "urgente"], value: "normale" },
+        { name: "status", label: "Statut", type: "select", options: ["à_faire", "en_cours", "terminee"], value: "à_faire" },
+        { name: "notes", label: "Détail", type: "textarea", maxLength: 5000 }
+      ],
+      heading: item => item.title,
+      detail: item => item.notes || "Action",
+      tags: item => [item.priority, item.due_date, item.status].filter(Boolean)
+    },
+    "inbound-requests": {
+      title: "Demandes reçues", description: "Les demandes manuelles et les contacts de votre site.", key: "requests",
+      heading: item => item.name,
+      detail: item => item.message || item.subject || "Demande entrante",
+      tags: item => [item.source, item.priority, item.status].filter(Boolean)
+    },
+    "calendar-events": {
+      title: "Agenda", description: "Les rendez-vous et événements de l'entreprise.", key: "events",
+      fields: [
+        { name: "title", label: "Intitulé", required: true, maxLength: 200 },
+        { name: "event_date", label: "Date", type: "date" },
+        { name: "event_time", label: "Heure", type: "time" },
+        { name: "place", label: "Lieu", maxLength: 500 },
+        { name: "notes", label: "Notes", type: "textarea", maxLength: 5000 }
+      ],
+      heading: item => item.title,
+      detail: item => [item.event_date, item.event_time, item.place].filter(Boolean).join(" · "),
+      tags: item => [item.status].filter(Boolean)
+    },
+    suppliers: {
+      title: "Fournisseurs", description: "Vos partenaires et contacts d'approvisionnement.", key: "suppliers",
+      fields: [
+        { name: "name", label: "Nom du fournisseur", required: true, maxLength: 160 },
+        { name: "category", label: "Catégorie", maxLength: 120 },
+        { name: "contact", label: "Contact", maxLength: 120 },
+        { name: "phone", label: "Téléphone", type: "tel", maxLength: 80 },
+        { name: "email", label: "Email", type: "email", maxLength: 254 },
+        { name: "website", label: "Site internet", maxLength: 500 }
+      ],
+      heading: item => item.name,
+      detail: item => [item.category, item.phone, item.email].filter(Boolean).join(" · "),
+      tags: item => []
+    },
+    invoices: {
+      title: "Factures", description: "Les factures enregistrées dans votre espace.", key: "invoices",
+      heading: item => item.invoice_number || "Facture",
+      detail: item => item.client_id ? "Client lié : " + item.client_id : "Facture entreprise",
+      tags: item => [item.status, item.due_date, money(item.amount_cents)].filter(Boolean)
+    },
+    expenses: {
+      title: "Dépenses", description: "Les dépenses et achats de votre entreprise.", key: "expenses",
+      heading: item => item.title,
+      detail: item => item.category || item.expense_date || "Dépense",
+      tags: item => [item.status, money(item.amount_cents)].filter(Boolean)
+    },
+    "widget-installations": {
+      title: "Agent de contact", description: "Préparez le widget de contact de votre site internet.", key: "widgets",
+      fields: [
+        { name: "label", label: "Nom de l'installation", required: true, maxLength: 80, value: "Site principal" },
+        { name: "allowed_origins", label: "Domaines autorisés (une origine par ligne)", type: "textarea", required: true, placeholder: "https://www.mon-atelier.fr", maxLength: 255 }
+      ],
+      heading: item => item.label || "Widget",
+      detail: item => (item.allowed_origins || []).join(" · "),
+      tags: item => [item.status]
+    }
+  };
+
+  function money(cents) {
+    if (!Number.isSafeInteger(cents)) return "";
+    return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
+  }
+
+  async function api(path, options = {}) {
+    const headers = new Headers(options.headers || {});
+    let body = options.body;
+    if (body !== undefined && typeof body !== "string") {
+      headers.set("Content-Type", "application/json");
+      body = JSON.stringify(body);
+    }
+    const response = await fetch(API_BASE + path, {
+      method: options.method || "GET",
+      headers,
+      body,
+      credentials: "include",
+      cache: "no-store"
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch {}
+    if (!response.ok) {
+      const messages = {
+        authentication_required: "Votre session n'est plus active. Reconnectez-vous.",
+        signups_disabled: "Les inscriptions sont fermées pendant cette phase de test.",
+        invalid_email_or_password: "Email ou mot de passe incorrect.",
+        invalid_credentials: "Email ou mot de passe incorrect.",
+        forbidden: "Votre rôle ne permet pas cette action.",
+        not_found: "Cet élément n'est pas accessible dans cet espace.",
+        rate_limit_exceeded: "Trop de tentatives. Réessayez plus tard."
+      };
+      throw new Error(messages[payload.error] || payload.message || "La demande n'a pas abouti (" + response.status + ").");
+    }
+    return payload;
+  }
+
+  function showMessage(element, message, success = false) {
+    element.textContent = message || "";
+    if (success) element.dataset.state = "success";
+    else element.removeAttribute("data-state");
+  }
+
+  function showLogin(message = "") {
+    $("#login-view").hidden = false;
+    $("#onboarding-view").hidden = true;
+    $("#workspace-view").hidden = true;
+    $("#logout-button").hidden = true;
+    $("#connection-state").textContent = "Connexion à l'espace";
+    if (message) showMessage($("#login-message"), message);
+  }
+
+  function showOnboarding() {
+    $("#login-view").hidden = true;
+    $("#onboarding-view").hidden = false;
+    $("#workspace-view").hidden = true;
+    $("#logout-button").hidden = false;
+  }
+
+  function showWorkspace() {
+    $("#login-view").hidden = true;
+    $("#onboarding-view").hidden = true;
+    $("#workspace-view").hidden = false;
+    $("#logout-button").hidden = false;
+    $("#connection-state").textContent = "Session active";
+    $("#user-email").textContent = state.user?.email || "Compte connecté";
+    const tenants = state.tenants || [];
+    const switcher = $("#tenant-switcher");
+    switcher.innerHTML = "";
+    if (tenants.length > 1) {
+      tenants.forEach(tenant => {
+        const option = document.createElement("option");
+        option.value = tenant.id;
+        option.textContent = tenant.name;
+        switcher.appendChild(option);
+      });
+      switcher.hidden = false;
+      switcher.value = state.tenant.id;
+    } else {
+      switcher.hidden = true;
+    }
+    $("#company-name").textContent = state.tenant.name;
+    $("#company-avatar").textContent = (state.tenant.name || "A").trim().charAt(0).toUpperCase();
+  }
+
+  async function loadSession() {
+    const me = await api("/api/v1/me");
+    state.user = me.user;
+    const result = await api("/api/v1/tenants");
+    state.tenants = result.tenants || [];
+    if (!state.tenants.length) {
+      showOnboarding();
+      return;
+    }
+    state.tenant = state.tenants[0];
+    showWorkspace();
+    await setView("overview");
+  }
+
+  function setTenant(tenantId) {
+    const tenant = state.tenants.find(item => item.id === tenantId);
+    if (!tenant) return;
+    state.tenant = tenant;
+    state.cache = {};
+    showWorkspace();
+    setView("overview");
+  }
+
+  function setView(view) {
+    state.view = view;
+    document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+    const overview = view === "overview";
+    $("#overview-content").hidden = !overview;
+    $("#resource-content").hidden = overview;
+    const config = resources[view];
+    $("#view-title").textContent = overview ? "Vue d'ensemble" : config?.title || "Espace";
+    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : config?.description || "";
+    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : "GESTION DE L'ENTREPRISE";
+    $("#create-record-button").hidden = !(config && config.fields);
+    if (overview) return loadOverview();
+    return loadResource(view);
+  }
+
+  async function loadOverview() {
+    showMessage($("#workspace-message"), "");
+    const requests = ["clients", "prospects", "jobs", "inbound-requests"].map(async resource => {
+      try { return await loadData(resource); }
+      catch { return []; }
+    });
+    const [clients, prospects, jobs, inbound] = await Promise.all(requests);
+    $("#stat-clients").textContent = clients.length;
+    $("#stat-prospects").textContent = prospects.length;
+    $("#stat-jobs").textContent = jobs.length;
+    $("#stat-inbound").textContent = inbound.length;
+    const recent = $("#recent-requests");
+    recent.replaceChildren();
+    if (!inbound.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "Aucune demande reçue pour le moment.";
+      recent.appendChild(empty);
+      return;
+    }
+    inbound.slice(0, 4).forEach(item => recent.appendChild(createRecordCard(item, resources["inbound-requests"], true)));
+  }
+
+  async function loadData(resource) {
+    const config = resources[resource];
+    if (!config || !state.tenant) return [];
+    const result = await api("/api/v1/tenants/" + encodeURIComponent(state.tenant.id) + "/" + resource);
+    const data = result[config.key] || [];
+    state.cache[resource] = data;
+    return data;
+  }
+
+  async function loadResource(resource) {
+    const config = resources[resource];
+    if (!config) return;
+    showMessage($("#workspace-message"), "Chargement…");
+    $("#record-list").replaceChildren();
+    try {
+      const items = await loadData(resource);
+      showMessage($("#workspace-message"), "");
+      $("#resource-count").textContent = items.length + (items.length > 1 ? " éléments" : " élément");
+      if (!items.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "Aucun élément pour le moment.";
+        $("#record-list").appendChild(empty);
+      } else {
+        items.forEach(item => $("#record-list").appendChild(createRecordCard(item, config, false)));
+      }
+    } catch (error) {
+      showMessage($("#workspace-message"), error.message);
+      $("#resource-count").textContent = "";
+    }
+  }
+
+  function createRecordCard(item, config, compact) {
+    const card = document.createElement("article");
+    card.className = compact ? "record-card recent-card" : "record-card";
+    const heading = document.createElement("h3");
+    heading.textContent = config.heading(item) || "Élément sans titre";
+    card.appendChild(heading);
+    const detail = config.detail(item);
+    if (detail) {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = detail;
+      card.appendChild(paragraph);
+    }
+    const tags = config.tags(item) || [];
+    if (tags.length) {
+      const meta = document.createElement("div");
+      meta.className = "record-meta";
+      tags.forEach(tag => {
+        const chip = document.createElement("span");
+        chip.className = "meta-chip";
+        chip.textContent = String(tag);
+        meta.appendChild(chip);
+      });
+      card.appendChild(meta);
+    }
+    if (state.view === "widget-installations" && !compact) {
+      const actions = document.createElement("div");
+      actions.className = "record-actions";
+      const toggle = document.createElement("button");
+      toggle.className = "button button-quiet";
+      toggle.type = "button";
+      toggle.textContent = item.status === "active" ? "Désactiver" : "Activer";
+      toggle.addEventListener("click", () => updateWidget(item, item.status === "active" ? "disabled" : "active"));
+      const copy = document.createElement("button");
+      copy.className = "button button-quiet";
+      copy.type = "button";
+      copy.textContent = "Copier le code local";
+      copy.addEventListener("click", () => copyWidgetCode(item));
+      actions.append(toggle, copy);
+      card.appendChild(actions);
+    }
+    return card;
+  }
+
+  async function copyWidgetCode(widget) {
+    const snippet = '<script src="' + location.origin.replace(/\\/app-v7$/, "") + '/widget/v1.js" data-widget-id="' +
+      widget.public_id + '" data-api-base="' + API_BASE + '" defer></script>';
+    try {
+      await navigator.clipboard.writeText(snippet);
+      showMessage($("#workspace-message"), "Code local copié. Il fonctionne uniquement avec le serveur de développement.", true);
+    } catch {
+      showMessage($("#workspace-message"), "Impossible de copier automatiquement. Sélectionnez le code dans les détails du widget.");
+    }
+  }
+
+  async function updateWidget(widget, status) {
+    try {
+      await api("/api/v1/tenants/" + encodeURIComponent(state.tenant.id) + "/widget-installations/" + encodeURIComponent(widget.id), {
+        method: "PATCH", body: { status }
+      });
+      await loadResource("widget-installations");
+      showMessage($("#workspace-message"), status === "active" ? "Widget activé pour les domaines autorisés." : "Widget désactivé.");
+    } catch (error) {
+      showMessage($("#workspace-message"), error.message);
+    }
+  }
+
+  function openCreateDialog(resource) {
+    const config = resources[resource];
+    if (!config || !config.fields) return;
+    $("#dialog-title").textContent = "Ajouter : " + config.title.toLowerCase();
+    $("#dialog-message").textContent = "";
+    const container = $("#dialog-fields");
+    container.replaceChildren();
+    config.fields.forEach(field => {
+      const label = document.createElement("label");
+      label.textContent = field.label + (field.required ? " *" : "");
+      let control;
+      if (field.type === "textarea") {
+        control = document.createElement("textarea");
+        control.rows = 3;
+      } else if (field.type === "select") {
+        control = document.createElement("select");
+        (field.options || []).forEach(value => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value;
+          control.appendChild(option);
+        });
+      } else {
+        control = document.createElement("input");
+        control.type = field.type || "text";
+      }
+      control.name = field.name;
+      control.required = Boolean(field.required);
+      if (field.maxLength) control.maxLength = field.maxLength;
+      if (field.placeholder) control.placeholder = field.placeholder;
+      if (field.value) control.value = field.value;
+      label.appendChild(control);
+      container.appendChild(label);
+    });
+    $("#record-dialog").dataset.resource = resource;
+    $("#record-dialog").showModal();
+  }
+
+  async function saveRecord() {
+    const resource = $("#record-dialog").dataset.resource;
+    const config = resources[resource];
+    const form = $("#record-form");
+    if (!form.reportValidity()) return;
+    const body = {};
+    config.fields.forEach(field => {
+      const control = form.elements.namedItem(field.name);
+      const value = control.value.trim();
+      if (field.name === "allowed_origins") {
+        body.allowed_origins = value.split(/[\\n,;]+/).map(origin => origin.trim()).filter(Boolean);
+      } else if (value) {
+        body[field.name] = value;
+      }
+    });
+    if (resource === "prospects") body.origin = "app_v7";
+    try {
+      $("#save-record-button").disabled = true;
+      const path = "/api/v1/tenants/" + encodeURIComponent(state.tenant.id) + "/" + resource;
+      await api(path, { method: "POST", body });
+      $("#record-dialog").close();
+      await loadResource(resource);
+      showMessage($("#workspace-message"), "Élément enregistré.", true);
+    } catch (error) {
+      showMessage($("#dialog-message"), error.message);
+    } finally {
+      $("#save-record-button").disabled = false;
+    }
+  }
+
+  $("#login-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    showMessage($("#login-message"), "");
+    button.disabled = true;
+    button.textContent = "Connexion…";
+    try {
+      await api("/api/auth/sign-in/email", {
+        method: "POST",
+        body: { email: form.elements.email.value.trim(), password: form.elements.password.value }
+      });
+      form.reset();
+      await loadSession();
+    } catch (error) {
+      showMessage($("#login-message"), error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Accéder à mon espace";
+    }
+  });
+
+  $("#company-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    showMessage($("#company-message"), "");
+    try {
+      await api("/api/v1/tenants", { method: "POST", body: { name: form.elements.name.value.trim() } });
+      await loadSession();
+    } catch (error) {
+      showMessage($("#company-message"), error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("#logout-button").addEventListener("click", async () => {
+    try { await api("/api/auth/sign-out", { method: "POST", body: {} }); } catch {}
+    state.user = null;
+    state.tenants = [];
+    state.tenant = null;
+    state.cache = {};
+    showLogin("Vous êtes déconnecté.");
+  });
+
+  $("#main-navigation").addEventListener("click", event => {
+    const button = event.target.closest("[data-view]");
+    if (button) setView(button.dataset.view);
+  });
+  document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
+  $("#tenant-switcher").addEventListener("change", event => setTenant(event.target.value));
+  $("#refresh-button").addEventListener("click", () => setView(state.view));
+  $("#create-record-button").addEventListener("click", () => openCreateDialog(state.view));
+  $("#save-record-button").addEventListener("click", saveRecord);
+  $("#record-form").addEventListener("submit", event => event.preventDefault());
+
+  loadSession().catch(() => showLogin());
+})();
