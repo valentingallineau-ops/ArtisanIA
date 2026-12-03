@@ -370,6 +370,31 @@ try {
   });
   assert.equal(expenseResponse.status, 201, `Expense creation should succeed: ${await expenseResponse.clone().text()}`);
   const expenseA = (await expenseResponse.json()).expense;
+
+  const updatedSupplier = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/suppliers/\${supplierA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ phone: "0612345678", notes: "Fournisseur vérifié" })
+  });
+  assert.equal(updatedSupplier.status, 200);
+  assert.equal((await updatedSupplier.json()).supplier.phone, "0612345678");
+
+  const updatedInvoice = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/invoices/\${invoiceA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "sent", amount_cents: 130000 })
+  });
+  assert.equal(updatedInvoice.status, 200);
+  assert.equal((await updatedInvoice.json()).invoice.amount_cents, 130000);
+
+  const updatedExpense = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/expenses/\${expenseA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "paid", amount_cents: 4690 })
+  });
+  assert.equal(updatedExpense.status, 200);
+  assert.equal((await updatedExpense.json()).expense.status, "paid");
+
   const expensesA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/expenses`, { headers: { Cookie: cookieA } });
   assert.deepEqual((await expensesA.json()).expenses.map(item => item.id), [expenseA.id]);
 
