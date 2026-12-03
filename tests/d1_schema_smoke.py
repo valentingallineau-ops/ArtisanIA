@@ -5,6 +5,7 @@ import sqlite3
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "backend" / "d1" / "migrations" / "0001_platform_core.sql"
+WIDGET_RATE_LIMITS = ROOT / "backend" / "d1" / "migrations" / "0003_widget_rate_limits.sql"
 
 def expect_integrity_error(db, sql, params):
     try:
@@ -17,6 +18,7 @@ def main():
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
+    db.executescript(WIDGET_RATE_LIMITS.read_text(encoding="utf-8"))
 
     required = {
         "tenants", "memberships", "platform_roles", "clients", "prospects",
@@ -25,6 +27,7 @@ def main():
         "materials", "purchase_lists", "purchase_orders", "communications",
         "bank_transactions", "widget_installations", "inbound_requests",
         "documents", "import_jobs", "migration_id_map", "brain_entities", "brain_links",
+        "widget_rate_limits",
     }
     found = {row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table'"
@@ -37,6 +40,20 @@ def main():
                ("tenant-a", "Entreprise A", now, now))
     db.execute("INSERT INTO tenants(id,name,created_at,updated_at) VALUES (?,?,?,?)",
                ("tenant-b", "Entreprise B", now, now))
+
+    db.execute(
+        "INSERT INTO widget_installations(tenant_id,id,public_id,label,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-a", "widget-a", "a" * 64, "Site A", "active", now, now),
+    )
+    db.execute(
+        "INSERT INTO widget_rate_limits(tenant_id,widget_id,bucket,ip_hash,request_count,updated_at) VALUES (?,?,?,?,?,?)",
+        ("tenant-a", "widget-a", 123, "hashed-ip", 1, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO widget_rate_limits(tenant_id,widget_id,bucket,ip_hash,request_count,updated_at) VALUES (?,?,?,?,?,?)",
+        ("tenant-b", "widget-a", 123, "other-hash", 1, now),
+    )
     db.execute("INSERT INTO clients(tenant_id,id,legacy_id,name,created_at,updated_at) VALUES (?,?,?,?,?,?)",
                ("tenant-a", "client-a", "local-1", "Client A", now, now))
     db.execute("INSERT INTO clients(tenant_id,id,legacy_id,name,created_at,updated_at) VALUES (?,?,?,?,?,?)",
