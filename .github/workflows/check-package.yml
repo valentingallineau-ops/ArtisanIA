@@ -57,6 +57,8 @@ jobs:
         run: node --check contact-agent-v6.js
       - name: Check public contact widget syntax
         run: node --check widget/v1.js
+      - name: Check V7 workspace JavaScript syntax
+        run: node --check app-v7/app.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Test V7 D1 schema and tenant isolation
