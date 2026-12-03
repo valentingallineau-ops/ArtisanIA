@@ -1,3 +1,4 @@
 # Copy this file to .dev.vars for local testing.
-# Generate a random secret locally; never commit .dev.vars.
+# Generate random values locally; never commit the real .dev.vars file.
 BETTER_AUTH_SECRET=replace-with-a-random-secret-at-least-32-characters
+LOCAL_MIGRATION_TOKEN=replace-with-a-long-random-local-only-token
