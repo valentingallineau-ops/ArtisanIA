@@ -7,7 +7,7 @@
   "vars": {
     "APP_ENV": "local",
     "AUTH_SIGNUPS_ENABLED": "true",
-    "BETTER_AUTH_URL": "http://localhost:8787"
+    "BETTER_AUTH_URL": "http://127.0.0.1:8787"
   },
   "d1_databases": [
     {
