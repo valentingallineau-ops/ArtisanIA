@@ -59,6 +59,8 @@ jobs:
         run: node --check widget/v1.js
       - name: Check V7 workspace JavaScript syntax
         run: node --check app-v7/app.js
+      - name: Check platform admin JavaScript syntax
+        run: node --check admin-v7/app.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Test V7 D1 schema and tenant isolation
