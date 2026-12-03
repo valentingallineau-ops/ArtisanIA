@@ -41,8 +41,9 @@ Les premières routes de données sont reliées à l'authentification :
 - `POST /api/v1/tenants/:tenantId/clients` : ajout d'un client et journalisation de l'action.
 - `GET /api/v1/tenants/:tenantId/prospects` : liste des prospects de cette entreprise.
 - `POST /api/v1/tenants/:tenantId/prospects` : ajout d'un prospect et journalisation de l'action.
+- `PATCH /api/v1/tenants/:tenantId/prospects/:prospectId` : mise à jour contrôlée des coordonnées, du besoin, du statut et de la prochaine relance.
 
-Les routes métier recherchent systématiquement une adhésion active entre l'utilisateur connecté et l'entreprise demandée. Un utilisateur d'une autre entreprise reçoit une réponse 404 et ne peut ni lire ni créer de client dans cette entreprise. Les champs sont validés, les corps JSON sont limités en taille et les écritures client/prospect + journal d'audit sont regroupées dans un batch D1.
+Les routes métier recherchent systématiquement une adhésion active entre l'utilisateur connecté et l'entreprise demandée. Un utilisateur d'une autre entreprise reçoit une réponse 404 et ne peut ni lire ni créer de client dans cette entreprise. Les champs sont validés, les corps JSON sont limités en taille et les écritures client/prospect + journal d'audit sont regroupées dans un batch D1. Les modifications de prospect utilisent une liste blanche de champs, vérifient l'appartenance à l'entreprise et sont également journalisées.
 
 Ces routes constituent la première tranche technique de synchronisation CRM ; elles ne sont pas encore reliées à l'interface V6 et ne remplacent pas encore les données locales.
 
@@ -79,13 +80,13 @@ La CI réalise maintenant les étapes suivantes sur une D1 simulée locale :
 6. Dans une configuration locale dédiée, créer deux comptes de test, vérifier les emails via une boîte de test locale, bloquer la connexion avant vérification, puis vérifier la connexion et les cookies de session.
 7. Créer deux entreprises distinctes et vérifier que chaque compte ne voit que sa propre entreprise.
 8. Vérifier la déconnexion, le refus des routes privées sans session et le maintien du blocage des inscriptions dans la configuration API normale.\n9. Créer un client dans l'entreprise A et prouver que l'entreprise B ne peut ni le lire ni écrire dans A.
-10. Créer un prospect dans l'entreprise A et prouver que l'entreprise B ne peut ni le lire ni écrire dans A.
+10. Créer et modifier un prospect dans l'entreprise A et prouver que l'entreprise B ne peut ni le lire, ni le créer, ni le modifier.
 
 Les identifiants utilisés dans la CI sont temporaires et propres aux tests. Aucun secret réel ni compte cloud n'est nécessaire.
 
 ## 7. Étape suivante
 
-Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Les routes de lecture et création des prospects viennent d'être ajoutées et restent à valider par la CI. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
+Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Les routes de lecture, création et mise à jour des prospects sont ajoutées et restent à valider par la CI. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
 
 ## 8. Action utilisateur
 
