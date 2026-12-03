@@ -11,6 +11,17 @@ function http(url, options = {}) {
   });
 }
 
+function executeLocalSql(sql) {
+  const result = spawnSync("npx", [
+    "wrangler", "d1", "execute", "artisania-local", "--local",
+    "--config", "wrangler.auth-test.jsonc", "--command", sql
+  ], { encoding: "utf8", timeout: 30_000 });
+  if (result.error || result.status !== 0) {
+    throw new Error("Local D1 SQL setup failed: " + (result.stderr || result.error?.message || result.stdout));
+  }
+  return result.stdout;
+}
+
 function startWrangler(config, port) {
   const child = spawn("npx", [
     "wrangler", "dev", "--config", config, "--local",
@@ -206,6 +217,44 @@ try {
   assert.equal(tenantBResponse.status, 201);
   const tenantB = (await tenantBResponse.json()).tenant;
   assert.notEqual(tenantA.id, tenantB.id);
+
+  console.log("auth-test: verifying server-side platform roles");
+  const noPlatformRole = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieB } });
+  assert.equal(noPlatformRole.status, 403, "Ordinary artisan accounts must not enter the platform console.");
+  const nowForRole = new Date().toISOString();
+  executeLocalSql("INSERT INTO platform_roles(user_id,role,granted_by_user_id,created_at) VALUES ('" +
+    userA.id + "','platform_admin',NULL,'" + nowForRole + "')");
+  const platformMe = await http(baseUrl + "/api/v1/platform/me", { headers: { Cookie: cookieA } });
+  assert.equal(platformMe.status, 200);
+  assert.equal((await platformMe.json()).role, "platform_admin");
+  const platformOverview = await http(baseUrl + "/api/v1/platform/overview", { headers: { Cookie: cookieA } });
+  assert.equal(platformOverview.status, 200);
+  assert.equal((await platformOverview.json()).overview.tenants, 2);
+  const platformTenants = await http(baseUrl + "/api/v1/platform/tenants", { headers: { Cookie: cookieA } });
+  assert.deepEqual((await platformTenants.json()).tenants.map(item => item.id).sort(), [tenantA.id, tenantB.id].sort());
+  const supportPatchDenied = await http(baseUrl + "/api/v1/platform/tenants/" + tenantB.id + "/status", {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ status: "suspended" })
+  });
+  assert.equal(supportPatchDenied.status, 403);
+  const suspendTenant = await http(baseUrl + "/api/v1/platform/tenants/" + tenantB.id + "/status", {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "suspended" })
+  });
+  assert.equal(suspendTenant.status, 200);
+  assert.equal((await suspendTenant.json()).tenant.status, "suspended");
+  const reactivateTenant = await http(baseUrl + "/api/v1/platform/tenants/" + tenantB.id + "/status", {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "active" })
+  });
+  assert.equal(reactivateTenant.status, 200);
+  const platformAudit = await http(baseUrl + "/api/v1/platform/audit-events", { headers: { Cookie: cookieA } });
+  assert.equal(platformAudit.status, 200);
+  assert.ok((await platformAudit.json()).events.some(event => event.action === "platform.tenant_status_changed"));
+  executeLocalSql("DELETE FROM platform_roles WHERE user_id = '" + userA.id + "'");
 
   const listA = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieA } });
   const listB = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieB } });
