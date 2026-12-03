@@ -210,6 +210,76 @@ details>summary{cursor:pointer;font-weight:600}
 .doc .sign{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
 .doc .sign div{border:1px solid #cfd5db;border-radius:6px;min-height:92px;padding:8px 10px;font-size:11px}
 .doc .foot{margin-top:16px;padding-top:8px;border-top:1px solid #e3e7eb;font-size:10.5px;color:#5a6672}
+
+/* ArtisanIA — identité bleu nuit & dégradés bleu/orange */
+:root{
+  color-scheme:dark;
+  --bg:#061B36; --surface:#0C2A4D; --surface2:#12385F; --ink:#F4F7FC; --muted:#B7C7DA; --line:#24496F;
+  --accent:#28A0F0; --accent-ink:#FFFFFF; --accent-soft:#153F68;
+  --pencil:#FF9B00; --pencil-ink:#17212B;
+  --good:#61D6A0; --good-bg:#123D36; --warn:#FFC45C; --warn-bg:#493515; --bad:#FF817B; --bad-bg:#4A202A;
+}
+:root[data-theme="light"],:root[data-theme="dark"]{color-scheme:dark}
+body{
+  background:radial-gradient(ellipse at 12% -12%,rgba(12,111,190,.42),transparent 42%),
+             radial-gradient(ellipse at 100% 20%,rgba(255,145,0,.10),transparent 34%),
+             linear-gradient(145deg,#06172F 0%,#082B50 48%,#061B36 100%);
+  background-attachment:fixed;
+}
+header.top{
+  background:linear-gradient(100deg,rgba(5,24,49,.97),rgba(8,43,78,.96) 58%,rgba(7,31,59,.97));
+  border-bottom:1px solid rgba(89,151,204,.24);
+  box-shadow:0 8px 26px rgba(0,0,0,.16);
+}
+body::before{background:#061B36}
+.brand{
+  flex:0 1 auto; min-width:0; width:min(270px,68vw);
+  padding:4px 9px; border-radius:12px; background:#fff;
+  border:1px solid rgba(255,255,255,.7); box-shadow:0 4px 18px rgba(0,0,0,.18);
+}
+.brand img,.brand-logo{
+  display:block; width:100%; height:auto; max-height:78px; object-fit:contain;
+}
+.brand i{display:none}
+@media(max-width:719px){
+  header.top{padding-block:7px}
+  .top-in{gap:8px}
+  .brand{width:min(248px,66vw);padding:3px 7px;border-radius:10px}
+  .brand img,.brand-logo{max-height:70px}
+}
+.card{
+  background:linear-gradient(145deg,rgba(17,54,91,.97),rgba(10,39,72,.98));
+  border-color:rgba(106,161,207,.24); box-shadow:0 10px 28px rgba(0,0,0,.13);
+  border-radius:14px;
+}
+.card.flat{background:linear-gradient(145deg,#153F68,#0E3156)}
+input,select,textarea{
+  background:rgba(5,25,48,.72); border-color:#315778; color:var(--ink);
+}
+input::placeholder,textarea::placeholder{color:#8FA7C0}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{
+  outline:2px solid #42B5FF; outline-offset:2px;
+}
+.btn,.button,button.primary{
+  border-radius:11px;
+}
+.btn.primary,.btn.accent,.primary{
+  background:linear-gradient(110deg,#087FD0 0%,#1767B5 52%,#FF9B00 145%);
+  border-color:rgba(105,185,245,.45); color:#fff; box-shadow:0 6px 18px rgba(0,104,190,.24);
+}
+.btn:not(.primary):not(.danger),button:not(.primary){
+  border-color:rgba(115,164,205,.30);
+}
+nav.tabs{
+  background:linear-gradient(100deg,#071D38,#0B2B4D 55%,#071D38);
+  border-top:1px solid rgba(104,159,204,.24);
+  box-shadow:0 -8px 24px rgba(0,0,0,.15);
+}
+nav.tabs a[aria-current="page"]{
+  color:#8ED0FF; background:linear-gradient(135deg,rgba(15,126,207,.30),rgba(255,151,0,.13));
+}
+.badge,.pill{border-radius:999px}
+
 </style>
 
 <header class="top"><div class="top-in">
