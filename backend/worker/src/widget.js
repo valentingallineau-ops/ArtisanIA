@@ -54,7 +54,7 @@ function randomPublicId() {
 }
 
 async function membership(user, tenantId, env) {
-  return env.DB.prepare("SELECT role FROM memberships WHERE tenant_id = ? AND user_id = ? AND status = 'active'")
+  return env.DB.prepare("SELECT m.role FROM memberships m JOIN tenants t ON t.id = m.tenant_id WHERE m.tenant_id = ? AND m.user_id = ? AND m.status = 'active' AND t.status = 'active'")
     .bind(tenantId, user.id).first();
 }
 
@@ -85,7 +85,7 @@ export async function createWidgetInstallation(user, tenantId, env, request) {
   const parsed = await readJson(request, 8_192);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const input = parsed.value || {};
-  const label = typeof input.label === "string" ? input.label.trim() : "Site internet";
+  const label = input.label === undefined ? "Site internet" : (typeof input.label === "string" ? input.label.trim() : null);
   if (!label || label.length > 80) return json({ error: "invalid_widget_label" }, 400);
   const origins = parseOrigins(input.allowed_origins);
   if (!origins) return json({ error: "invalid_widget_origins", message: "Indique de 1 à 10 origines HTTPS exactes (localhost accepté pour les tests)." }, 400);
@@ -282,6 +282,9 @@ export async function handlePublicWidget(request, publicId, env) {
     return withWidgetCors(new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } }), origin);
   }
   if (request.method !== "POST") return withWidgetCors(json({ error: "method_not_allowed" }, 405), origin);
+  if (typeof env.BETTER_AUTH_SECRET !== "string" || env.BETTER_AUTH_SECRET.length < 32) {
+    return withWidgetCors(json({ error: "widget_security_not_configured" }, 503), origin);
+  }
   const rateAllowed = await incrementRateLimits(widget, request, env);
   if (!rateAllowed) return withWidgetCors(json({ error: "rate_limit_exceeded", message: "Merci de réessayer dans quelques minutes." }, 429), origin);
   return withWidgetCors(await receiveWidgetRequest(widget, request, env), origin);
