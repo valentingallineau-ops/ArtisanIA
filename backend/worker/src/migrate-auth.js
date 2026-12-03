@@ -18,7 +18,9 @@ function json(data, status = 200) {
  */
 export default {
   async fetch(request, env) {
-    if (env.APP_ENV !== "local") {
+    const requestHost = new URL(request.url).hostname;
+    const isLoopback = requestHost === "localhost" || requestHost === "127.0.0.1";
+    if (env.APP_ENV !== "local" || !isLoopback) {
       return json({ error: "not_found" }, 404);
     }
     if (request.method !== "POST") {
