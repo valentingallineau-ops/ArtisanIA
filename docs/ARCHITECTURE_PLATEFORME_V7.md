@@ -44,6 +44,7 @@ Voir :
 - [Dictionnaire des données V1–V6](DICTIONNAIRE_DONNEES_V1_V6.md)
 - [Démarrer l'espace privé V7 en local](APP_V7_LOCALE.md)
 - [Intégration du widget V7](INTEGRATION_WIDGET_V7.md)
+- [Console d'administration V7](ADMIN_V7.md)
 
 ## 4. Architecture logique
 
