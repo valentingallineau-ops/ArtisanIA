@@ -37,6 +37,7 @@
       title: "Chantiers", description: "Les chantiers et projets rattachés à votre entreprise.", key: "jobs",
       fields: [
         { name: "title", label: "Nom du chantier", required: true, maxLength: 200 },
+        { name: "client_id", label: "Client associé", type: "relation", resource: "clients" },
         { name: "address", label: "Adresse du chantier", maxLength: 500 },
         { name: "status", label: "Statut", type: "select", options: ["à_planifier", "en_cours", "termine", "en_attente"], value: "à_planifier" },
         { name: "start_date", label: "Date de début", type: "date" },
@@ -51,6 +52,8 @@
       title: "Tâches", description: "Les actions à réaliser et leurs échéances.", key: "tasks",
       fields: [
         { name: "title", label: "Action à réaliser", required: true, maxLength: 200 },
+        { name: "client_id", label: "Client associé", type: "relation", resource: "clients" },
+        { name: "job_id", label: "Chantier associé", type: "relation", resource: "jobs" },
         { name: "due_date", label: "Échéance", type: "date" },
         { name: "priority", label: "Priorité", type: "select", options: ["basse", "normale", "haute", "urgente"], value: "normale" },
         { name: "status", label: "Statut", type: "select", options: ["à_faire", "en_cours", "terminee"], value: "à_faire" },
@@ -62,6 +65,17 @@
     },
     "inbound-requests": {
       title: "Demandes reçues", description: "Les demandes manuelles et les contacts de votre site.", key: "requests",
+      fields: [
+        { name: "name", label: "Nom du contact", required: true, maxLength: 160 },
+        { name: "phone", label: "Téléphone", type: "tel", maxLength: 100 },
+        { name: "email", label: "Email", type: "email", maxLength: 254 },
+        { name: "city", label: "Ville", maxLength: 120 },
+        { name: "subject", label: "Objet", maxLength: 160 },
+        { name: "message", label: "Demande", type: "textarea", required: true, maxLength: 10000 },
+        { name: "source", label: "Origine", type: "select", options: ["manual", "telephone", "email", "site"], value: "manual" },
+        { name: "priority", label: "Priorité", type: "select", options: ["basse", "normale", "haute", "urgent"], value: "normale" },
+        { name: "status", label: "Statut", type: "select", options: ["nouveau", "à_traiter", "en_cours", "terminé"], value: "nouveau" }
+      ],
       heading: item => item.name,
       detail: item => item.message || item.subject || "Demande entrante",
       tags: item => [item.source, item.priority, item.status].filter(Boolean)
@@ -70,6 +84,8 @@
       title: "Agenda", description: "Les rendez-vous et événements de l'entreprise.", key: "events",
       fields: [
         { name: "title", label: "Intitulé", required: true, maxLength: 200 },
+        { name: "client_id", label: "Client associé", type: "relation", resource: "clients" },
+        { name: "job_id", label: "Chantier associé", type: "relation", resource: "jobs" },
         { name: "event_date", label: "Date", type: "date" },
         { name: "event_time", label: "Heure", type: "time" },
         { name: "place", label: "Lieu", maxLength: 500 },
@@ -95,15 +111,49 @@
     },
     invoices: {
       title: "Factures", description: "Les factures enregistrées dans votre espace.", key: "invoices",
+      fields: [
+        { name: "invoice_number", label: "Numéro de facture", required: true, maxLength: 100 },
+        { name: "client_id", label: "Client", type: "relation", resource: "clients" },
+        { name: "invoice_date", label: "Date de facture", type: "date" },
+        { name: "due_date", label: "Date d'échéance", type: "date" },
+        { name: "amount_eur", label: "Montant TTC (€)", type: "number", required: true, min: "0", step: "0.01" },
+        { name: "status", label: "Statut", type: "select", options: ["brouillon", "envoyée", "payée", "en_retard"], value: "brouillon" },
+        { name: "notes", label: "Notes", type: "textarea", maxLength: 5000 }
+      ],
       heading: item => item.invoice_number || "Facture",
-      detail: item => item.client_id ? "Client lié : " + item.client_id : "Facture entreprise",
+      detail: item => item.client_id ? "Facture liée à un client" : "Facture entreprise",
       tags: item => [item.status, item.due_date, money(item.amount_cents)].filter(Boolean)
     },
     expenses: {
       title: "Dépenses", description: "Les dépenses et achats de votre entreprise.", key: "expenses",
+      fields: [
+        { name: "title", label: "Libellé", required: true, maxLength: 200 },
+        { name: "supplier_id", label: "Fournisseur", type: "relation", resource: "suppliers" },
+        { name: "expense_date", label: "Date", type: "date" },
+        { name: "category", label: "Catégorie", maxLength: 500 },
+        { name: "amount_eur", label: "Montant (€)", type: "number", required: true, min: "0", step: "0.01" },
+        { name: "status", label: "Statut", type: "select", options: ["à_payer", "payée", "prévue"], value: "à_payer" },
+        { name: "notes", label: "Notes", type: "textarea", maxLength: 5000 }
+      ],
       heading: item => item.title,
       detail: item => item.category || item.expense_date || "Dépense",
       tags: item => [item.status, money(item.amount_cents)].filter(Boolean)
+    },
+    communications: {
+      title: "Communications", description: "L'historique des échanges et les prochaines relances.", key: "communications",
+      fields: [
+        { name: "client_id", label: "Client associé", type: "relation", resource: "clients" },
+        { name: "contact_name_snapshot", label: "Nom du contact", maxLength: 1000 },
+        { name: "communication_type", label: "Canal", type: "select", required: true, options: ["appel", "email", "sms", "rencontre", "autre"], value: "appel" },
+        { name: "communication_date", label: "Date de l'échange", type: "date" },
+        { name: "subject", label: "Objet", maxLength: 1000 },
+        { name: "body", label: "Compte rendu", type: "textarea", maxLength: 10000 },
+        { name: "follow_up_date", label: "Date de relance", type: "date" },
+        { name: "follow_up_done", label: "Relance déjà effectuée", type: "checkbox", value: false }
+      ],
+      heading: item => item.subject || item.communication_type || "Échange",
+      detail: item => item.contact_name_snapshot || "Échange enregistré",
+      tags: item => [item.communication_type, item.communication_date, item.follow_up_date].filter(Boolean)
     },
     "widget-installations": {
       title: "Agent de contact", description: "Préparez le widget de contact de votre site internet.", key: "widgets",
@@ -360,9 +410,12 @@
     }
   }
 
-  function openCreateDialog(resource) {
+  async function openCreateDialog(resource) {
     const config = resources[resource];
     if (!config || !config.fields) return;
+    for (const field of config.fields.filter(item => item.type === "relation")) {
+      if (!state.cache[field.resource]) await loadData(field.resource);
+    }
     $("#dialog-title").textContent = "Ajouter : " + config.title.toLowerCase();
     $("#dialog-message").textContent = "";
     const container = $("#dialog-fields");
@@ -374,23 +427,39 @@
       if (field.type === "textarea") {
         control = document.createElement("textarea");
         control.rows = 3;
-      } else if (field.type === "select") {
+      } else if (field.type === "select" || field.type === "relation") {
         control = document.createElement("select");
-        (field.options || []).forEach(value => {
-          const option = document.createElement("option");
-          option.value = value;
-          option.textContent = value;
-          control.appendChild(option);
-        });
+        if (field.type === "relation") {
+          const empty = document.createElement("option");
+          empty.value = "";
+          empty.textContent = "— Aucun —";
+          control.appendChild(empty);
+          (state.cache[field.resource] || []).forEach(item => {
+            const option = document.createElement("option");
+            option.value = item.id;
+            option.textContent = item.name || item.title || item.invoice_number || item.label || item.id;
+            control.appendChild(option);
+          });
+        } else {
+          (field.options || []).forEach(value => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            control.appendChild(option);
+          });
+        }
       } else {
         control = document.createElement("input");
         control.type = field.type || "text";
+        if (field.type === "checkbox") control.checked = Boolean(field.value);
       }
       control.name = field.name;
       control.required = Boolean(field.required);
       if (field.maxLength) control.maxLength = field.maxLength;
       if (field.placeholder) control.placeholder = field.placeholder;
-      if (field.value) control.value = field.value;
+      if (field.min !== undefined) control.min = field.min;
+      if (field.step !== undefined) control.step = field.step;
+      if (field.value && field.type !== "checkbox") control.value = field.value;
       label.appendChild(control);
       container.appendChild(label);
     });
@@ -404,15 +473,31 @@
     const form = $("#record-form");
     if (!form.reportValidity()) return;
     const body = {};
-    config.fields.forEach(field => {
+    for (const field of config.fields) {
       const control = form.elements.namedItem(field.name);
-      const value = control.value.trim();
+      if (field.type === "checkbox") {
+        body[field.name] = control.checked;
+        continue;
+      }
+      const value = String(control.value || "").trim();
       if (field.name === "allowed_origins") {
         body.allowed_origins = value.split(/[\n,;]+/).map(origin => origin.trim()).filter(Boolean);
+      } else if (field.name === "amount_eur" && value) {
+        const euros = Number(value.replace(",", "."));
+        const cents = Math.round(euros * 100);
+        if (!Number.isFinite(euros) || euros < 0 || !Number.isSafeInteger(cents)) {
+          showMessage($("#dialog-message"), "Saisissez un montant valide.");
+          return;
+        }
+        body.amount_cents = cents;
       } else if (value) {
         body[field.name] = value;
       }
-    });
+    }
+    if ((resource === "communications" || resource === "inbound-requests") && body.client_id && body.prospect_id) {
+      showMessage($("#dialog-message"), "Associez cet élément à un client ou à un prospect, pas aux deux.");
+      return;
+    }
     if (resource === "prospects") body.origin = "app_v7";
     try {
       $("#save-record-button").disabled = true;
@@ -518,7 +603,7 @@
   document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
   $("#tenant-switcher").addEventListener("change", event => setTenant(event.target.value));
   $("#refresh-button").addEventListener("click", () => setView(state.view));
-  $("#create-record-button").addEventListener("click", () => openCreateDialog(state.view));
+  $("#create-record-button").addEventListener("click", async () => { await openCreateDialog(state.view); });
   $("#save-record-button").addEventListener("click", saveRecord);
   $("#record-form").addEventListener("submit", event => event.preventDefault());
   document.querySelectorAll("#record-dialog [value=cancel]").forEach(button => button.addEventListener("click", () => $("#record-dialog").close()));

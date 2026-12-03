@@ -6,6 +6,13 @@ const { chromium } = require("playwright");
   let signedIn = false;
   const tenant = { id: "tenant-test-1", name: "Atelier de test", role: "owner", plan: "free" };
   const clients = [];
+  const jobs = [];
+  const tasks = [];
+  const suppliers = [];
+  const invoices = [];
+  const expenses = [];
+  const requests = [];
+  const communications = [];
   const widgets = [];
   let tenantCreated = false;
   const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", member_count: 1, created_at: "2026-12-03" }];
@@ -23,14 +30,26 @@ const { chromium } = require("playwright");
     if (path === "/api/v1/platform/audit-events" && method === "GET") return send(200, { events: [{ action: "tenant.created", entity_type: "tenant", entity_id: tenant.id, created_at: "2026-12-03" }] });
     const statusMatch = path.match(/^\/api\/v1\/platform\/tenants\/([^/]+)\/status$/);
     if (statusMatch && method === "PATCH") { platformTenants[0].status = JSON.parse(req.postData()).status; return send(200, { tenant: { id: tenant.id, status: platformTenants[0].status } }); }
-    const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|inbound-requests|widget-installations)$/);
+    const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|tasks|suppliers|inbound-requests|invoices|expenses|communications|widget-installations)$/);
     if (resourceMatch) {
       const resource = resourceMatch[2];
       if (resource === "clients" && method === "GET") return send(200, { clients });
       if (resource === "clients" && method === "POST") { const item = { id: "client-test", ...JSON.parse(req.postData()) }; clients.push(item); return send(201, { client: item }); }
       if (resource === "prospects" && method === "GET") return send(200, { prospects: [] });
-      if (resource === "jobs" && method === "GET") return send(200, { jobs: [] });
-      if (resource === "inbound-requests" && method === "GET") return send(200, { requests: [] });
+      if (resource === "jobs" && method === "GET") return send(200, { jobs });
+      if (resource === "jobs" && method === "POST") { const item = { id: "job-test", ...JSON.parse(req.postData()) }; jobs.push(item); return send(201, { job: item }); }
+      if (resource === "tasks" && method === "GET") return send(200, { tasks });
+      if (resource === "tasks" && method === "POST") { const item = { id: "task-test", ...JSON.parse(req.postData()) }; tasks.push(item); return send(201, { task: item }); }
+      if (resource === "suppliers" && method === "GET") return send(200, { suppliers });
+      if (resource === "suppliers" && method === "POST") { const item = { id: "supplier-test", ...JSON.parse(req.postData()) }; suppliers.push(item); return send(201, { supplier: item }); }
+      if (resource === "inbound-requests" && method === "GET") return send(200, { requests });
+      if (resource === "inbound-requests" && method === "POST") { const item = { id: "request-test", ...JSON.parse(req.postData()) }; requests.push(item); return send(201, { request: item }); }
+      if (resource === "invoices" && method === "GET") return send(200, { invoices });
+      if (resource === "invoices" && method === "POST") { const item = { id: "invoice-test", ...JSON.parse(req.postData()) }; invoices.push(item); assert.equal(item.amount_cents, 125000); return send(201, { invoice: item }); }
+      if (resource === "expenses" && method === "GET") return send(200, { expenses });
+      if (resource === "expenses" && method === "POST") { const item = { id: "expense-test", ...JSON.parse(req.postData()) }; expenses.push(item); assert.equal(item.amount_cents, 4599); return send(201, { expense: item }); }
+      if (resource === "communications" && method === "GET") return send(200, { communications });
+      if (resource === "communications" && method === "POST") { const item = { id: "communication-test", ...JSON.parse(req.postData()) }; communications.push(item); return send(201, { communication: item }); }
       if (resource === "widget-installations" && method === "GET") return send(200, { widgets });
       if (resource === "widget-installations" && method === "POST") { const item = { id: "widget-test", public_id: "a".repeat(64), status: "disabled", ...JSON.parse(req.postData()) }; widgets.push(item); return send(201, { widget: item }); }
     }
@@ -56,6 +75,50 @@ const { chromium } = require("playwright");
     await page.locator('#dialog-fields [name="name"]').fill("Client navigateur V7");
     await page.locator("#save-record-button").click();
     await page.getByText("Client navigateur V7", { exact: true }).waitFor();
+    await page.locator('[data-view="jobs"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="title"]').fill("Chantier lié V7");
+    await page.locator('#dialog-fields [name="client_id"]').selectOption("client-test");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Chantier lié V7", { exact: true }).waitFor();
+    await page.locator('[data-view="tasks"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="title"]').fill("Relancer le client V7");
+    await page.locator('#dialog-fields [name="job_id"]').selectOption("job-test");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Relancer le client V7", { exact: true }).waitFor();
+    await page.locator('[data-view="suppliers"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="name"]').fill("Fournisseur V7");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Fournisseur V7", { exact: true }).waitFor();
+    await page.locator('[data-view="invoices"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="invoice_number"]').fill("FA-V7-001");
+    await page.locator('#dialog-fields [name="client_id"]').selectOption("client-test");
+    await page.locator('#dialog-fields [name="amount_eur"]').fill("1250");
+    await page.locator("#save-record-button").click();
+    await page.getByText("FA-V7-001", { exact: true }).waitFor();
+    await page.locator('[data-view="expenses"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="title"]').fill("Achat visserie V7");
+    await page.locator('#dialog-fields [name="supplier_id"]').selectOption("supplier-test");
+    await page.locator('#dialog-fields [name="amount_eur"]').fill("45.99");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Achat visserie V7", { exact: true }).waitFor();
+    await page.locator('[data-view="inbound-requests"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="name"]').fill("Contact manuel V7");
+    await page.locator('#dialog-fields [name="message"]').fill("Demande de rénovation de toiture.");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Contact manuel V7", { exact: true }).waitFor();
+    await page.locator('[data-view="communications"]').click();
+    await page.locator("#create-record-button").click();
+    await page.locator('#dialog-fields [name="client_id"]').selectOption("client-test");
+    await page.locator('#dialog-fields [name="subject"]').fill("Appel de suivi V7");
+    await page.locator('#dialog-fields [name="body"]').fill("Le client souhaite recevoir une proposition.");
+    await page.locator("#save-record-button").click();
+    await page.getByText("Appel de suivi V7", { exact: true }).waitFor();
     await page.locator('[data-view="widget-installations"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="label"]').fill("Site atelier");
