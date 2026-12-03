@@ -428,6 +428,87 @@ async function createTask(user, tenantId, env, request) {
   return json({ task: { id, title, ...values, created_at: now, updated_at: now } }, 201);
 }
 
+async function updateJob(user, tenantId, entityId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const allowed = ["client_id", "title", "address", "status", "start_date", "end_date", "notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_job_update" }, 400);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const max = field === "notes" ? 5000 : field === "title" ? 200 : 500;
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_job_field", field }, 400);
+    if (typeof value === "string" && (value.length > max || (field === "title" && !value.trim()))) return json({ error: "invalid_job_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  if (values.client_id) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId, values.client_id).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  const existing = await env.DB.prepare("SELECT id FROM jobs WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId, entityId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE jobs SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]), now, tenantId, entityId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'job.updated','job',?,?,?)").bind(auditId,tenantId,user.id,entityId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "job_update_failed" }, 500); }
+  const updated = await env.DB.prepare("SELECT id,client_id,title,address,status,start_date,end_date,notes,created_at,updated_at FROM jobs WHERE tenant_id = ? AND id = ?").bind(tenantId,entityId).first();
+  return json({ job: updated });
+}
+
+async function updateTask(user, tenantId, entityId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const allowed = ["client_id", "job_id", "title", "due_date", "priority", "status", "notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_task_update" }, 400);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const max = field === "notes" ? 5000 : field === "title" ? 200 : 500;
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_task_field", field }, 400);
+    if (typeof value === "string" && (value.length > max || (field === "title" && !value.trim()))) return json({ error: "invalid_task_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const existing = await env.DB.prepare("SELECT id,client_id,job_id FROM tasks WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,entityId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const nextJobId = fields.includes("job_id") ? values.job_id : existing.job_id;
+  const nextClientId = fields.includes("client_id") ? values.client_id : existing.client_id;
+  if (nextClientId) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextClientId).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  if (nextJobId) {
+    const job = await env.DB.prepare("SELECT id,client_id FROM jobs WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,nextJobId).first();
+    if (!job) return json({ error: "job_not_found" }, 404);
+    if (nextClientId && job.client_id && nextClientId !== job.client_id) return json({ error: "task_client_job_mismatch" }, 400);
+    if (!nextClientId && job.client_id && !fields.includes("client_id")) values.client_id = job.client_id;
+  }
+  if (!fields.includes("client_id") && values.client_id !== undefined) fields.push("client_id");
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE tasks SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,entityId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'task.updated','task',?,?,?)").bind(auditId,tenantId,user.id,entityId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "task_update_failed" }, 500); }
+  const updated = await env.DB.prepare("SELECT id,client_id,job_id,title,due_date,priority,status,notes,created_at,updated_at FROM tasks WHERE tenant_id = ? AND id = ?").bind(tenantId,entityId).first();
+  return json({ task: updated });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -504,10 +585,14 @@ export default {
                   response = await listJobs(session.user, tenantId, env);
                 } else if (match[2] === "jobs" && request.method === "POST") {
                   response = await createJob(session.user, tenantId, env, request);
+                } else if (match[2] === "jobs" && match[3] && request.method === "PATCH") {
+                  response = await updateJob(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "tasks" && request.method === "GET") {
                   response = await listTasks(session.user, tenantId, env);
                 } else if (match[2] === "tasks" && request.method === "POST") {
                   response = await createTask(session.user, tenantId, env, request);
+                } else if (match[2] === "tasks" && match[3] && request.method === "PATCH") {
+                  response = await updateTask(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
