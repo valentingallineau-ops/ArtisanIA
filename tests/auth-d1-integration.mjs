@@ -188,9 +188,10 @@ try {
 
   const logout = await fetch(`${baseUrl}/api/auth/sign-out`, {
     method: "POST",
-    headers: { Cookie: cookieA }
+    headers: { Cookie: cookieA, Origin: "http://localhost:4173", "content-type": "application/json" },
+    body: "{}"
   });
-  assert.equal(logout.status, 200);
+  assert.equal(logout.status, 200, `Sign-out should succeed; received ${logout.status}: ${await logout.clone().text()}`);
   const afterLogout = await fetch(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
   assert.equal(afterLogout.status, 401);
 
