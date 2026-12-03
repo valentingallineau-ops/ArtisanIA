@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#082B55",
-  "theme_color": "#082B55",
+  "background_color": "#061B36",
+  "theme_color": "#061B36",
   "icons": [
     {
       "src": "assets/artisania-icon.svg",
@@ -17,16 +17,10 @@
       "purpose": "any"
     },
     {
-      "src": "assets/artisania-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "assets/artisania-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
     }
   ]
 }
