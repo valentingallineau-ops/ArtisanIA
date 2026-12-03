@@ -1,5 +1,6 @@
 import { createAuth } from "./auth.js";
 import { handlePublicWidget, listWidgetInstallations, createWidgetInstallation, updateWidgetInstallation } from "./widget.js";
+import { handlePlatformRequest } from "./platform.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1130,6 +1131,8 @@ export default {
               },
               memberships
             });
+          } else if (url.pathname.startsWith("/api/v1/platform/")) {
+            response = await handlePlatformRequest(request, url, session.user, env);
           } else if (url.pathname === "/api/v1/tenants" && request.method === "GET") {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
