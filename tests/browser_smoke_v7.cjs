@@ -15,7 +15,7 @@ const { chromium } = require("playwright");
     if (path === "/api/auth/sign-in/email" && method === "POST") { signedIn = true; return send(200, { token: "mock-session" }); }
     if (path === "/api/auth/sign-out" && method === "POST") { signedIn = false; return send(200, { success: true }); }
     if (path === "/api/v1/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-test", name: "Test", email: "artisan@example.test" }, memberships: [] }) : send(401, { error: "authentication_required" });
-    if (path === "/api/v1/tenants" && method === "GET") return send(200, { tenants: signedIn && tenant ? [tenant] : [] });
+    if (path === "/api/v1/tenants" && method === "GET") return send(200, { tenants: signedIn && tenantCreated ? [tenant] : [] });
     if (path === "/api/v1/tenants" && method === "POST") { tenantCreated = true; platformTenants[0].name = tenant.name; return send(201, { tenant }); }
     if (path === "/api/v1/platform/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-admin" }, role: "platform_admin" }) : send(401, { error: "authentication_required" });
     if (path === "/api/v1/platform/overview" && method === "GET") return send(200, { overview: { tenants: 1, active_users: 1, inbound_requests: 2, active_subscriptions: 1 } });
