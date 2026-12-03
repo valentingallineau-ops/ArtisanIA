@@ -216,6 +216,56 @@ async function createClient(user, tenantId, env, request) {
   }, 201);
 }
 
+
+async function updateClient(user, tenantId, clientId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const allowed = ["name","address","phone","email","notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_client_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,clientId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const max = field === "notes" ? 5000 : field === "name" ? 160 : 500;
+    if (field === "name" && (typeof value !== "string" || !value.trim() || value.trim().length > max)) return json({ error: "invalid_client_name" }, 400);
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_client_field", field }, 400);
+    if (typeof value === "string" && value.length > max) return json({ error: "invalid_client_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(\`UPDATE clients SET \${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL\`).bind(...fields.map(field => values[field]),now,tenantId,clientId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'client.updated','client',?,?,?)").bind(auditId,tenantId,user.id,clientId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "client_update_failed" }, 500); }
+  const client = await env.DB.prepare("SELECT id,name,address,phone,email,notes,created_at,updated_at FROM clients WHERE tenant_id = ? AND id = ?").bind(tenantId,clientId).first();
+  return json({ client });
+}
+
+async function archiveClient(user, tenantId, clientId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const existing = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,clientId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE clients SET archived_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?").bind(now,now,tenantId,clientId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'client.archived','client',?,'{}',?)").bind(auditId,tenantId,user.id,clientId,now)
+    ]);
+  } catch { return json({ error: "client_archive_failed" }, 500); }
+  return json({ archived: true, client_id: clientId, archived_at: now });
+}
+
 async function listProspects(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -858,6 +908,10 @@ export default {
                   response = await listClients(session.user, tenantId, env);
                 } else if (match[2] === "clients" && request.method === "POST") {
                   response = await createClient(session.user, tenantId, env, request);
+                } else if (match[2] === "clients" && match[3] && request.method === "PATCH") {
+                  response = await updateClient(session.user, tenantId, decodeURIComponent(match[3]), env, request);
+                } else if (match[2] === "clients" && match[3] && request.method === "DELETE") {
+                  response = await archiveClient(session.user, tenantId, decodeURIComponent(match[3]), env);
                 } else if (match[2] === "prospects" && request.method === "GET") {
                   response = await listProspects(session.user, tenantId, env);
                 } else if (match[2] === "prospects" && request.method === "POST") {
