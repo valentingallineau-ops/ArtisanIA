@@ -44,7 +44,7 @@ Les premières routes de données sont reliées à l'authentification :
 - `GET` et `POST /api/v1/tenants/:tenantId/suppliers` : fournisseurs.
 - `GET` et `POST /api/v1/tenants/:tenantId/invoices` : factures avec montants en centimes et lien client vérifié.
 - `GET` et `POST /api/v1/tenants/:tenantId/expenses` : dépenses avec montants en centimes et lien fournisseur vérifié.
-- `GET` et `POST /api/v1/tenants/:tenantId/inbound-requests` : boîte de réception centralisée des demandes, avec rattachement contrôlé à un client ou prospect.
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/inbound-requests` : boîte de réception centralisée, mise à jour des statuts/notes et rattachement contrôlé à un client ou prospect (PATCH sur un identifiant de demande).
 - `GET` et `POST /api/v1/tenants/:tenantId/communications` : historique des échanges et relances commerciales.
 - `GET` et `POST /api/v1/tenants/:tenantId/calendar-events` : événements et rendez-vous liés aux clients ou chantiers.
 - `GET /api/v1/tenants/:tenantId/prospects` : liste des prospects de cette entreprise.
