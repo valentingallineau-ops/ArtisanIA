@@ -317,6 +317,63 @@ const { chromium } = require('playwright');
     await widgetPage.evaluate(() => document.querySelector('[data-artisania-widget-root]').shadowRoot.querySelector('.close').click());
     await widgetPage.close();
 
+    // V7 login, tenant onboarding shell and first cloud-backed client creation.
+    const appV7Page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let signedIn = false;
+    const cloudClients = [];
+    await appV7Page.route("http://127.0.0.1:8787/**", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const respond = (status, data) => route.fulfill({
+        status,
+        contentType: "application/json",
+        body: JSON.stringify(data)
+      });
+      if (url.pathname === "/api/v1/me") {
+        if (!signedIn) return respond(401, { error: "authentication_required" });
+        return respond(200, { user: { id: "user-demo", name: "Test Artisan", email: "artisan@example.invalid" }, memberships: [] });
+      }
+      if (url.pathname === "/api/auth/sign-in/email" && request.method() === "POST") {
+        signedIn = true;
+        return respond(200, { token: "mock-session" });
+      }
+      if (url.pathname === "/api/auth/sign-out" && request.method() === "POST") {
+        signedIn = false;
+        return respond(200, { success: true });
+      }
+      if (url.pathname === "/api/v1/tenants") {
+        return respond(200, { tenants: [{ id: "tenant-demo", name: "Atelier de test", role: "owner", plan: "free" }] });
+      }
+      if (url.pathname.endsWith("/clients") && request.method() === "GET") return respond(200, { clients: cloudClients });
+      if (url.pathname.endsWith("/clients") && request.method() === "POST") {
+        const input = request.postDataJSON();
+        const client = { id: "client-" + (cloudClients.length + 1), ...input };
+        cloudClients.push(client);
+        return respond(201, { client });
+      }
+      if (url.pathname.endsWith("/prospects")) return respond(200, { prospects: [] });
+      if (url.pathname.endsWith("/jobs")) return respond(200, { jobs: [] });
+      if (url.pathname.endsWith("/inbound-requests")) return respond(200, { requests: [] });
+      return respond(200, {});
+    });
+    await appV7Page.goto("http://127.0.0.1:4173/app-v7/", { waitUntil: "domcontentloaded" });
+    await appV7Page.locator("#login-form").waitFor();
+    assert.equal(await appV7Page.locator("#workspace-view").isVisible(), false);
+    await appV7Page.locator('#login-form [name="email"]').fill("artisan@example.invalid");
+    await appV7Page.locator('#login-form [name="password"]').fill("Test-password-2026!");
+    await appV7Page.locator('#login-form button[type="submit"]').click();
+    await appV7Page.locator("#workspace-view:not([hidden])").waitFor();
+    assert.equal(await appV7Page.locator("#company-name").textContent(), "Atelier de test");
+    await appV7Page.locator('[data-view="clients"]').click();
+    await appV7Page.locator("#create-record-button").click();
+    await appV7Page.locator('#dialog-fields [name="name"]').fill("Jean Martin");
+    await appV7Page.locator('#dialog-fields [name="phone"]').fill("0612345678");
+    await appV7Page.locator("#save-record-button").click();
+    await appV7Page.getByText("Jean Martin", { exact: true }).waitFor();
+    await appV7Page.locator("#logout-button").click();
+    await appV7Page.locator("#login-view:not([hidden])").waitFor();
+    await appV7Page.close();
+
     console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore, V5.2 communication log/draft, V5.3 CSV bank import/manual reconciliation/backup, and mobile layout.');
   } finally {
     await browser.close();
