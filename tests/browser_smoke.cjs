@@ -388,6 +388,68 @@ const { chromium } = require('playwright');
     await appV7Page.locator("#login-view:not([hidden])").waitFor();
     await appV7Page.close();
 
+    // Private platform console: server-provided role controls access and actions.
+    const adminPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let adminSignedIn = false;
+    const adminTenant = { id: "tenant-admin-demo", name: "Atelier démo", status: "active", member_count: 2, plan_key: "free", created_at: "2026-12-01T10:00:00.000Z" };
+    await adminPage.route("http://127.0.0.1:8787/**", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const respond = (status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+      if (url.pathname === "/api/auth/sign-in/email" && request.method() === "POST") {
+        adminSignedIn = true;
+        return respond(200, { token: "admin-mock-session" });
+      }
+      if (url.pathname === "/api/auth/sign-out") {
+        adminSignedIn = false;
+        return respond(200, { success: true });
+      }
+      if (url.pathname === "/api/v1/platform/me") {
+        return adminSignedIn
+          ? respond(200, { user: { id: "platform-admin", email: "admin@example.invalid" }, role: "platform_admin" })
+          : respond(401, { error: "authentication_required" });
+      }
+      if (url.pathname === "/api/v1/platform/overview") return respond(200, { overview: { tenants: 1, active_users: 2, inbound_requests: 4, active_subscriptions: 1 } });
+      if (url.pathname === "/api/v1/platform/tenants") return respond(200, { tenants: [adminTenant] });
+      if (url.pathname === "/api/v1/platform/audit-events") return respond(200, { events: [{ id: "audit-1", action: "tenant.created", entity_type: "tenant", entity_id: adminTenant.id, created_at: "2026-12-01T10:00:00.000Z" }] });
+      if (url.pathname.endsWith("/status") && request.method() === "PATCH") {
+        adminTenant.status = request.postDataJSON().status;
+        return respond(200, { tenant: { id: adminTenant.id, status: adminTenant.status } });
+      }
+      return respond(404, { error: "not_found" });
+    });
+    await adminPage.goto("http://127.0.0.1:4173/admin-v7/", { waitUntil: "domcontentloaded" });
+    await adminPage.locator('#admin-login-form [name="email"]').fill("admin@example.invalid");
+    await adminPage.locator('#admin-login-form [name="password"]').fill("Test-password-2026!");
+    await adminPage.locator('#admin-login-form button[type="submit"]').click();
+    await adminPage.locator("#admin-dashboard:not([hidden])").waitFor();
+    assert.equal(await adminPage.locator("#admin-stat-tenants").textContent(), "1");
+    await adminPage.getByRole("button", { name: "Suspendre" }).waitFor();
+    adminPage.once("dialog", dialog => dialog.accept());
+    await adminPage.getByRole("button", { name: "Suspendre" }).click();
+    await adminPage.getByRole("button", { name: "Réactiver" }).waitFor();
+    await adminPage.close();
+
+    const deniedAdminPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    let ordinarySignedIn = false;
+    await deniedAdminPage.route("http://127.0.0.1:8787/**", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const respond = (status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+      if (url.pathname === "/api/auth/sign-in/email") { ordinarySignedIn = true; return respond(200, {}); }
+      if (url.pathname === "/api/v1/platform/me") return ordinarySignedIn
+        ? respond(403, { error: "platform_access_required" })
+        : respond(401, { error: "authentication_required" });
+      if (url.pathname === "/api/auth/sign-out") return respond(200, { success: true });
+      return respond(403, { error: "platform_access_required" });
+    });
+    await deniedAdminPage.goto("http://127.0.0.1:4173/admin-v7/", { waitUntil: "domcontentloaded" });
+    await deniedAdminPage.locator('#admin-login-form [name="email"]').fill("artisan@example.invalid");
+    await deniedAdminPage.locator('#admin-login-form [name="password"]').fill("Test-password-2026!");
+    await deniedAdminPage.locator('#admin-login-form button[type="submit"]').click();
+    await deniedAdminPage.locator("#admin-denied:not([hidden])").waitFor();
+    await deniedAdminPage.close();
+
     console.log('Browser smoke test passed: core records, V5 supplier/material catalog, purchase order, receipt tracking, price comparison, CSV export, backup restore, V5.2 communication log/draft, V5.3 CSV bank import/manual reconciliation/backup, and mobile layout.');
   } finally {
     await browser.close();
