@@ -84,6 +84,7 @@ jobs:
           AUTH_SECRET="$(openssl rand -hex 32)"
           LOCAL_TOKEN="$(openssl rand -hex 32)"
           printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\nAUTH_TEST_MODE=true\n' "$AUTH_SECRET" "$LOCAL_TOKEN" > .dev.vars
+          echo "::add-mask::$LOCAL_TOKEN"
           echo "LOCAL_MIGRATION_TOKEN=$LOCAL_TOKEN" >> "$GITHUB_ENV"
       - name: Apply V7 business schema to local D1
         run: npm run db:migrate:local
@@ -97,7 +98,17 @@ jobs:
       - name: Install browser test browser
         run: npx playwright install chromium
       - name: Start local preview server
-        run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
+        run: |
+          python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              echo "Local preview server ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/artisania-http.log
+          exit 1
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
       - name: Run V7 workspace and admin browser smoke test
