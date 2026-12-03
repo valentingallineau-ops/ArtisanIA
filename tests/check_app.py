@@ -40,10 +40,10 @@ assert "artisania.communication.v5.2" in communications
 assert "mailto:" in communications and "sms:" in communications
 assert "communications" in module and "communicationTemplates" in module
 assert "communications-v5.2.js" in worker
-assert "artisania-v5.5-quality" in worker
+assert "artisania-v6-agent-contact" in worker
 assert '<script src="cashflow-v5.3.js"></script>' in html
 assert "artisania.bank.v5.3" in cashflow and "bankTransactions" in module
-assert "cashflow-v5.3.js" in worker and "artisania-v5.5-quality" in worker
+assert "cashflow-v5.3.js" in worker and "artisania-v6-agent-contact" in worker
 assert "function parseCsv" in cashflow and "function importedRows" in cashflow
 assert "TextDecoder" in cashflow and "windows-1252" in cashflow
 assert "create-task" in communications and "communicationId" in communications
@@ -54,7 +54,7 @@ assert '<script src="contact-agent-v6.js"></script>' in html
 assert "artisania.contact-agent.v6" in agent_v6 and "connectCRM" in agent_v6
 assert "contact-agent-v6.js" in worker
 assert "aucune communication" in agent_v6.lower() or "envoyée automatiquement" in agent_v6.lower()
-assert "artisania-v5.5-quality" in worker and "quality-v5.5.js" in worker
+assert "artisania-v6-agent-contact" in worker and "quality-v5.5.js" in worker
 assert "function audit" in quality and "function overview" in quality
 assert "data-v55" in quality and "read-only" in quality.lower()
 assert "artisania.purchases.v5.1" in purchases
