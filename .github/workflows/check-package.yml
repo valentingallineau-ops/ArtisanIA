@@ -60,7 +60,10 @@ jobs:
           npm install --no-save playwright
       - name: Create temporary local-only auth secrets
         run: |
-          printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .dev.vars
+          AUTH_SECRET="$(openssl rand -hex 32)"
+          LOCAL_TOKEN="$(openssl rand -hex 32)"
+          printf 'BETTER_AUTH_SECRET=%s\nLOCAL_MIGRATION_TOKEN=%s\n' "$AUTH_SECRET" "$LOCAL_TOKEN" > .dev.vars
+          echo "LOCAL_MIGRATION_TOKEN=$LOCAL_TOKEN" >> "$GITHUB_ENV"
       - name: Apply V7 business schema to local D1
         run: npm run db:migrate:local
       - name: Test Better Auth against local D1
