@@ -666,6 +666,118 @@ async function createExpense(user, tenantId, env, request) {
 }
 
 
+
+async function updateSupplier(user, tenantId, supplierId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, allowed = ["name","category","contact","phone","email","website","terms","notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_supplier_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM suppliers WHERE tenant_id = ? AND id = ?").bind(tenantId,supplierId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "notes" ? 5000 : 500;
+    if (field === "name" && (typeof value !== "string" || !value.trim() || value.trim().length > max)) return json({ error: "invalid_supplier_name" }, 400);
+    if (value !== null && typeof value !== "string") return json({ error: "invalid_supplier_field", field }, 400);
+    if (typeof value === "string" && value.length > max) return json({ error: "invalid_supplier_field", field }, 400);
+    values[field] = typeof value === "string" ? value.trim() || null : null;
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(\`UPDATE suppliers SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,supplierId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'supplier.updated','supplier',?,?,?)").bind(auditId,tenantId,user.id,supplierId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "supplier_update_failed" }, 500); }
+  const supplier = await env.DB.prepare("SELECT id,name,category,contact,phone,email,website,terms,notes,created_at,updated_at FROM suppliers WHERE tenant_id = ? AND id = ?").bind(tenantId,supplierId).first();
+  return json({ supplier });
+}
+
+async function updateInvoice(user, tenantId, invoiceId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, allowed = ["client_id","invoice_number","invoice_date","due_date","amount_cents","status","notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_invoice_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM invoices WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,invoiceId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "notes" ? 5000 : 500;
+    if (field === "amount_cents") {
+      if (!Number.isSafeInteger(value) || value < 0) return json({ error: "invalid_invoice_amount" }, 400);
+      values[field] = value;
+    } else {
+      if (field === "invoice_number" && (typeof value !== "string" || !value.trim() || value.trim().length > 100)) return json({ error: "invalid_invoice_number" }, 400);
+      if (value !== null && typeof value !== "string") return json({ error: "invalid_invoice_field", field }, 400);
+      if (typeof value === "string" && value.length > max) return json({ error: "invalid_invoice_field", field }, 400);
+      values[field] = typeof value === "string" ? value.trim() || null : null;
+    }
+  }
+  if (fields.includes("client_id") && values.client_id) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL").bind(tenantId,values.client_id).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(\`UPDATE invoices SET \${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL\`).bind(...fields.map(field => values[field]),now,tenantId,invoiceId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'invoice.updated','invoice',?,?,?)").bind(auditId,tenantId,user.id,invoiceId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "invoice_update_failed" }, 500); }
+  const invoice = await env.DB.prepare("SELECT id,client_id,invoice_number,invoice_date,due_date,amount_cents,status,notes,created_at,updated_at FROM invoices WHERE tenant_id = ? AND id = ?").bind(tenantId,invoiceId).first();
+  return json({ invoice });
+}
+
+async function updateExpense(user, tenantId, expenseId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner","admin","member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {}, allowed = ["supplier_id","title","expense_date","category","amount_cents","status","notes"];
+  const fields = Object.keys(input);
+  if (!fields.length || fields.some(field => !allowed.includes(field))) return json({ error: "invalid_expense_update" }, 400);
+  const existing = await env.DB.prepare("SELECT id FROM expenses WHERE tenant_id = ? AND id = ?").bind(tenantId,expenseId).first();
+  if (!existing) return json({ error: "not_found" }, 404);
+  const values = {};
+  for (const field of fields) {
+    const value = input[field], max = field === "notes" ? 5000 : field === "title" ? 200 : 500;
+    if (field === "amount_cents") {
+      if (!Number.isSafeInteger(value) || value < 0) return json({ error: "invalid_expense_amount" }, 400);
+      values[field] = value;
+    } else {
+      if (field === "title" && (typeof value !== "string" || !value.trim() || value.trim().length > max)) return json({ error: "invalid_expense_title" }, 400);
+      if (value !== null && typeof value !== "string") return json({ error: "invalid_expense_field", field }, 400);
+      if (typeof value === "string" && value.length > max) return json({ error: "invalid_expense_field", field }, 400);
+      values[field] = typeof value === "string" ? value.trim() || null : null;
+    }
+  }
+  if (fields.includes("supplier_id") && values.supplier_id) {
+    const supplier = await env.DB.prepare("SELECT id FROM suppliers WHERE tenant_id = ? AND id = ?").bind(tenantId,values.supplier_id).first();
+    if (!supplier) return json({ error: "supplier_not_found" }, 404);
+  }
+  const now = new Date().toISOString(), auditId = crypto.randomUUID();
+  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  try {
+    await env.DB.batch([
+      env.DB.prepare(\`UPDATE expenses SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,expenseId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'expense.updated','expense',?,?,?)").bind(auditId,tenantId,user.id,expenseId,JSON.stringify({ fields }),now)
+    ]);
+  } catch { return json({ error: "expense_update_failed" }, 500); }
+  const expense = await env.DB.prepare("SELECT id,supplier_id,title,expense_date,category,amount_cents,status,notes,created_at,updated_at FROM expenses WHERE tenant_id = ? AND id = ?").bind(tenantId,expenseId).first();
+  return json({ expense });
+}
+
 async function listInboundRequests(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -935,14 +1047,20 @@ export default {
                   response = await listSuppliers(session.user, tenantId, env);
                 } else if (match[2] === "suppliers" && request.method === "POST") {
                   response = await createSupplier(session.user, tenantId, env, request);
+                } else if (match[2] === "suppliers" && match[3] && request.method === "PATCH") {
+                  response = await updateSupplier(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "invoices" && request.method === "GET") {
                   response = await listInvoices(session.user, tenantId, env);
                 } else if (match[2] === "invoices" && request.method === "POST") {
                   response = await createInvoice(session.user, tenantId, env, request);
+                } else if (match[2] === "invoices" && match[3] && request.method === "PATCH") {
+                  response = await updateInvoice(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "expenses" && request.method === "GET") {
                   response = await listExpenses(session.user, tenantId, env);
                 } else if (match[2] === "expenses" && request.method === "POST") {
                   response = await createExpense(session.user, tenantId, env, request);
+                } else if (match[2] === "expenses" && match[3] && request.method === "PATCH") {
+                  response = await updateExpense(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "inbound-requests" && request.method === "GET") {
                   response = await listInboundRequests(session.user, tenantId, env);
                 } else if (match[2] === "inbound-requests" && request.method === "POST") {
