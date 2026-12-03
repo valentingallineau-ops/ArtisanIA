@@ -2,7 +2,7 @@ name: Check and package ArtisanIA
 
 on:
   push:
-    branches: [feature/modules-v2, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit]
+    branches: [feature/modules-v2, feature/v6-agent-contact, v5.1-fournisseurs-achats, v5.2-communications-clients, v5.3-tresorerie-rapprochement, v5.4-actions-unifiees, v5.5-finition-audit]
   pull_request:
     branches: [main]
     paths:
@@ -12,6 +12,7 @@ on:
       - 'communications-v5.2.js'
       - 'cashflow-v5.3.js'
       - 'quality-v5.5.js'
+      - 'contact-agent-v6.js'
       - 'README_V5.md'
       - 'quality-v5.5.js'
       - 'sw.js'
@@ -41,6 +42,8 @@ jobs:
         run: node --check cashflow-v5.3.js
       - name: Check V5.5 JavaScript syntax
         run: node --check quality-v5.5.js
+      - name: Check V6 contact agent syntax
+        run: node --check contact-agent-v6.js
       - name: Check app integration and offline cache
         run: python tests/check_app.py
       - name: Install browser test dependencies
@@ -51,10 +54,12 @@ jobs:
         run: python -m http.server 4173 > /tmp/artisania-http.log 2>&1 &
       - name: Run browser smoke test
         run: node tests/browser_smoke.cjs
+      - name: Run V6 contact agent test
+        run: node tests/contact-agent-v6.cjs
       - name: Build ZIP package
-        run: zip ArtisanIA-V5-complete.zip index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js
+        run: zip ArtisanIA-V6-complete.zip index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg README_V5.md purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js contact-agent-v6.js
       - uses: actions/upload-artifact@v4
         with:
-          name: ArtisanIA-V5-complete
-          path: ArtisanIA-V5-complete.zip
+          name: ArtisanIA-V6-complete
+          path: ArtisanIA-V6-complete.zip
           retention-days: 30
