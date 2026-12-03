@@ -39,11 +39,12 @@ Les premières routes de données sont reliées à l'authentification :
 - `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
 - `GET /api/v1/tenants/:tenantId/clients` : liste des clients de cette entreprise.
 - `POST /api/v1/tenants/:tenantId/clients` : ajout d'un client et journalisation de l'action.
+- `PATCH` et `DELETE /api/v1/tenants/:tenantId/clients/:clientId` : modification et archivage logique (sans suppression physique).
 - `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/jobs` (PATCH sur un identifiant de chantier).
 - `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/tasks` (PATCH sur un identifiant de tâche).
-- `GET` et `POST /api/v1/tenants/:tenantId/suppliers` : fournisseurs.
-- `GET` et `POST /api/v1/tenants/:tenantId/invoices` : factures avec montants en centimes et lien client vérifié.
-- `GET` et `POST /api/v1/tenants/:tenantId/expenses` : dépenses avec montants en centimes et lien fournisseur vérifié.
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/suppliers` : fournisseurs (PATCH sur un identifiant).
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/invoices` : factures avec montants en centimes et lien client vérifié (PATCH sur un identifiant).
+- `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/expenses` : dépenses avec montants en centimes et lien fournisseur vérifié (PATCH sur un identifiant).
 - `GET`, `POST` et `PATCH /api/v1/tenants/:tenantId/inbound-requests` : boîte de réception centralisée, mise à jour des statuts/notes et rattachement contrôlé à un client ou prospect (PATCH sur un identifiant de demande).
 - `GET` et `POST /api/v1/tenants/:tenantId/communications` : historique des échanges et relances commerciales.
 - `GET` et `POST /api/v1/tenants/:tenantId/calendar-events` : événements et rendez-vous liés aux clients ou chantiers.
