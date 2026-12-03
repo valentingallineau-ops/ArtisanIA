@@ -477,6 +477,93 @@ try {
   });
   assert.equal(crossTenantInboundUpdate.status, 404, "A different tenant must not update an inbox request.");
 
+  console.log("auth-test: testing public widget configuration and intake");
+  const widgetCreate = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/widget-installations", {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ label: "Site principal", allowed_origins: ["https://atelier-a.example"] })
+  });
+  assert.equal(widgetCreate.status, 201, "Widget creation should succeed: " + await widgetCreate.clone().text());
+  const widgetA = (await widgetCreate.json()).widget;
+  assert.equal(widgetA.status, "disabled");
+  assert.equal(widgetA.public_id.length, 64);
+  const widgetList = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/widget-installations", { headers: { Cookie: cookieA } });
+  assert.deepEqual((await widgetList.json()).widgets.map(item => item.id), [widgetA.id]);
+  const crossTenantWidgetList = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/widget-installations", { headers: { Cookie: cookieB } });
+  assert.equal(crossTenantWidgetList.status, 404);
+
+  const widgetUrl = baseUrl + "/api/public/widget/" + widgetA.public_id + "/requests";
+  const disabledWidgetRequest = await http(widgetUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", Origin: "https://atelier-a.example", "CF-Connecting-IP": "198.51.100.10" },
+    body: JSON.stringify({ name: "Visiteur", email: "visiteur@example.invalid", message: "Demande test", privacy_accepted: true })
+  });
+  assert.equal(disabledWidgetRequest.status, 404, "A new widget must stay disabled until explicitly activated.");
+
+  const activatedWidget = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/widget-installations/" + widgetA.id, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "active" })
+  });
+  assert.equal(activatedWidget.status, 200);
+  assert.equal((await activatedWidget.json()).widget.status, "active");
+
+  const preflight = await http(widgetUrl, {
+    method: "OPTIONS",
+    headers: { Origin: "https://atelier-a.example", "Access-Control-Request-Method": "POST" }
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), "https://atelier-a.example");
+  const blockedOrigin = await http(widgetUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", Origin: "https://intrus.example", "CF-Connecting-IP": "198.51.100.10" },
+    body: JSON.stringify({ name: "Intrus", email: "intrus@example.invalid", message: "Demande", privacy_accepted: true })
+  });
+  assert.equal(blockedOrigin.status, 403);
+
+  const widgetHeaders = {
+    "content-type": "application/json",
+    Origin: "https://atelier-a.example",
+    "CF-Connecting-IP": "198.51.100.10"
+  };
+  const publicRequest = body => http(widgetUrl, { method: "POST", headers: widgetHeaders, body: JSON.stringify(body) });
+  const visitorRequest = {
+    name: "Nouveau visiteur",
+    email: "nouveau-visiteur@example.invalid",
+    phone: "0612345678",
+    subject: "Fuite sous évier",
+    message: "J'ai une fuite importante sous l'évier.",
+    privacy_accepted: true
+  };
+  const firstPublicRequest = await publicRequest(visitorRequest);
+  assert.equal(firstPublicRequest.status, 202, "Public request should be accepted: " + await firstPublicRequest.clone().text());
+  const duplicatePublicRequest = await publicRequest(visitorRequest);
+  assert.equal(duplicatePublicRequest.status, 202, "A returning prospect should still be able to submit another request.");
+  const linkedClientRequest = await publicRequest({
+    name: "Client déjà connu",
+    email: "client-a@example.invalid",
+    phone: "0600000000",
+    message: "Nouvelle demande pour mon chantier.",
+    privacy_accepted: true
+  });
+  assert.equal(linkedClientRequest.status, 202);
+
+  const honeypotOne = await publicRequest({ ...visitorRequest, website: "spam" });
+  const honeypotTwo = await publicRequest({ ...visitorRequest, website: "bot" });
+  assert.equal(honeypotOne.status, 202);
+  assert.equal(honeypotTwo.status, 202);
+  const rateLimited = await publicRequest(visitorRequest);
+  assert.equal(rateLimited.status, 429, "The sixth request from one IP in a five-minute window must be rate limited.");
+
+  const widgetInbound = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/inbound-requests", { headers: { Cookie: cookieA } });
+  const widgetRequests = (await widgetInbound.json()).requests.filter(item => item.source === "website_widget");
+  assert.equal(widgetRequests.length, 3, "Honeypot submissions must not be stored.");
+  assert.ok(widgetRequests.some(item => item.prospect_id), "New visitors must be linked to a CRM prospect.");
+  assert.ok(widgetRequests.some(item => item.client_id === clientA.id), "Known clients must be linked to their existing CRM record.");
+  const widgetProspects = await http(baseUrl + "/api/v1/tenants/" + tenantA.id + "/prospects", { headers: { Cookie: cookieA } });
+  assert.equal((await widgetProspects.json()).prospects.filter(item => item.email === visitorRequest.email).length, 1,
+    "Repeated requests must reuse the existing prospect rather than create duplicates.");
+
   const communicationResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
