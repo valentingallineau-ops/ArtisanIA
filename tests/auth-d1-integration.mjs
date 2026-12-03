@@ -187,6 +187,21 @@ try {
   assert.equal(clientsA.status, 200);
   assert.deepEqual((await clientsA.json()).clients.map(item => item.id), [clientA.id]);
 
+
+  const updatedClientResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${clientA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ phone: "0611223344", notes: "Fiche mise à jour" })
+  });
+  assert.equal(updatedClientResponse.status, 200);
+  assert.equal((await updatedClientResponse.json()).client.phone, "0611223344");
+  const crossTenantClientUpdate = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${clientA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ name: "Modification interdite" })
+  });
+  assert.equal(crossTenantClientUpdate.status, 404, "A different tenant must not update a client.");
+
   const crossTenantRead = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieB } });
   assert.equal(crossTenantRead.status, 404, "A different tenant must not be readable.");
 
@@ -283,6 +298,16 @@ try {
     body: JSON.stringify({ client_id: secondClient.id })
   });
   assert.equal(unsafeJobReassignment.status, 409, "A job with linked tasks must not be reassigned to another client.");
+
+
+  const archivedClientResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${secondClient.id}\`, {
+    method: "DELETE",
+    headers: { Cookie: cookieA }
+  });
+  assert.equal(archivedClientResponse.status, 200);
+  assert.equal((await archivedClientResponse.json()).archived, true);
+  const clientsAfterArchive = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients\`, { headers: { Cookie: cookieA } });
+  assert.ok(!(await clientsAfterArchive.json()).clients.some(item => item.id === secondClient.id), "Archived clients must be hidden from the active list.");
 
   const updatedTaskResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks/${taskA.id}`, {
     method: "PATCH",
