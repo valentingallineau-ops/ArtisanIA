@@ -327,6 +327,107 @@ async function updateProspect(user, tenantId, prospectId, env, request) {
   return json({ prospect: updated });
 }
 
+async function listJobs(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare(
+    `SELECT id, client_id, title, address, status, start_date, end_date, notes, created_at, updated_at
+       FROM jobs WHERE tenant_id = ? AND archived_at IS NULL
+      ORDER BY updated_at DESC LIMIT 500`
+  ).bind(tenantId).all();
+  return json({ jobs: result.results || [] });
+}
+
+async function createJob(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title || title.length > 200) return json({ error: "job_title_required" }, 400);
+  const fields = ["client_id", "address", "status", "start_date", "end_date", "notes"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const max = field === "notes" ? 5000 : 500;
+    if (value === undefined || value === null || value === "") values[field] = null;
+    else if (typeof value !== "string" || value.length > max) return json({ error: "invalid_job_field", field }, 400);
+    else values[field] = value.trim() || null;
+  }
+  if (values.client_id) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL")
+      .bind(tenantId, values.client_id).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  const id = crypto.randomUUID(), auditId = crypto.randomUUID(), now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO jobs (tenant_id,id,client_id,title,address,status,start_date,end_date,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(tenantId,id,values.client_id,title,values.address,values.status,values.start_date,values.end_date,values.notes,now,now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'job.created','job',?,'{}',?)")
+        .bind(auditId,tenantId,user.id,id,now)
+    ]);
+  } catch { return json({ error: "job_creation_failed" }, 500); }
+  return json({ job: { id, title, ...values, created_at: now, updated_at: now } }, 201);
+}
+
+async function listTasks(user, tenantId, env) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  const result = await env.DB.prepare(
+    `SELECT id, client_id, job_id, title, due_date, priority, status, notes, created_at, updated_at
+       FROM tasks WHERE tenant_id = ? AND archived_at IS NULL
+      ORDER BY CASE WHEN due_date IS NULL THEN 1 ELSE 0 END, due_date LIMIT 500`
+  ).bind(tenantId).all();
+  return json({ tasks: result.results || [] });
+}
+
+async function createTask(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+  if (!["owner", "admin", "member"].includes(membership.role)) return json({ error: "forbidden" }, 403);
+  const parsed = await readJson(request);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const input = parsed.value || {};
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title || title.length > 200) return json({ error: "task_title_required" }, 400);
+  const fields = ["client_id", "job_id", "due_date", "priority", "status", "notes"];
+  const values = {};
+  for (const field of fields) {
+    const value = input[field];
+    const max = field === "notes" ? 5000 : 500;
+    if (value === undefined || value === null || value === "") values[field] = null;
+    else if (typeof value !== "string" || value.length > max) return json({ error: "invalid_task_field", field }, 400);
+    else values[field] = value.trim() || null;
+  }
+  if (values.client_id) {
+    const client = await env.DB.prepare("SELECT id FROM clients WHERE tenant_id = ? AND id = ? AND archived_at IS NULL")
+      .bind(tenantId, values.client_id).first();
+    if (!client) return json({ error: "client_not_found" }, 404);
+  }
+  if (values.job_id) {
+    const job = await env.DB.prepare("SELECT id, client_id FROM jobs WHERE tenant_id = ? AND id = ? AND archived_at IS NULL")
+      .bind(tenantId, values.job_id).first();
+    if (!job) return json({ error: "job_not_found" }, 404);
+    if (values.client_id && job.client_id && values.client_id !== job.client_id) {
+      return json({ error: "task_client_job_mismatch" }, 400);
+    }
+    if (!values.client_id && job.client_id) values.client_id = job.client_id;
+  }
+  const id = crypto.randomUUID(), auditId = crypto.randomUUID(), now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tasks (tenant_id,id,client_id,job_id,title,due_date,priority,status,notes,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(tenantId,id,values.client_id,values.job_id,title,values.due_date,values.priority,values.status,values.notes,now,now),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'task.created','task',?,'{}',?)")
+        .bind(auditId,tenantId,user.id,id,now)
+    ]);
+  } catch { return json({ error: "task_creation_failed" }, 500); }
+  return json({ task: { id, title, ...values, created_at: now, updated_at: now } }, 201);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -399,6 +500,14 @@ export default {
                 } else if (match[2] === "prospects" && request.method === "PATCH") {
                   const prospectId = url.pathname.split("/").at(-1);
                   response = await updateProspect(session.user, tenantId, prospectId, env, request);
+                } else if (match[2] === "jobs" && request.method === "GET") {
+                  response = await listJobs(session.user, tenantId, env);
+                } else if (match[2] === "jobs" && request.method === "POST") {
+                  response = await createJob(session.user, tenantId, env, request);
+                } else if (match[2] === "tasks" && request.method === "GET") {
+                  response = await listTasks(session.user, tenantId, env);
+                } else if (match[2] === "tasks" && request.method === "POST") {
+                  response = await createTask(session.user, tenantId, env, request);
                 } else {
                   response = json({ error: "not_found" }, 404);
                 }
