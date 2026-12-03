@@ -96,7 +96,7 @@ def main():
 
     violations = list(db.execute("PRAGMA foreign_key_check"))
     assert not violations, f"Foreign key violations: {violations}"
-    print("D1 schema smoke tests passed: tables, tenant-scoped legacy IDs, cross-tenant FK isolation, relation checks.")
+    print("D1 schema smoke tests passed: tables, tenant-scoped legacy IDs, cross-tenant FK isolation, relation checks, and tenant-local relations.")
 
 if __name__ == "__main__":
     main()
