@@ -64,8 +64,8 @@ def main():
         ("tenant-a", "task-a", "client-a", "job-a", "Rappeler le client", now, now),
     )
     db.execute(
-        "INSERT INTO task_actions(tenant_id,id,task_id,title,created_at,updated_at) VALUES (?,?,?,?,?)",
-        ("tenant-a", "action-a", "task-a", "Confirmer le rendez-vous", now),
+        "INSERT INTO task_actions(tenant_id,id,task_id,title,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+        ("tenant-a", "action-a", "task-a", "Confirmer le rendez-vous", now, now),
     )
 
     # A request cannot simultaneously resolve to a client and a prospect.
