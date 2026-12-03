@@ -1,4 +1,5 @@
 import { createAuth } from "./auth.js";
+import { handlePublicWidget, listWidgetInstallations, createWidgetInstallation, updateWidgetInstallation } from "./widget.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1078,6 +1079,15 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
+    const publicWidgetMatch = url.pathname.match(/^\\/api\\/public\\/widget\\/([a-f0-9]{64})\\/requests$/i);
+    if (publicWidgetMatch) {
+      if (request.method !== "OPTIONS" && request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+      try {
+        return await handlePublicWidget(request, publicWidgetMatch[1], env);
+      } catch {
+        return json({ error: "widget_unavailable" }, 503);
+      }
+    }
 
     if (request.method === "OPTIONS") {
       if (!origin || !ALLOWED_ORIGINS.has(origin)) return json({ error: "origin_not_allowed" }, 403);
@@ -1125,7 +1135,7 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses|inbound-requests|communications|calendar-events)(?:\/([^/]+(?:\/convert)?))?)?$/);
+            const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses|inbound-requests|communications|calendar-events|widget-installations)(?:\/([^/]+(?:\/convert)?))?)?$/);
             if (!match) {
               response = json({ error: "not_found" }, 404);
             } else {
@@ -1135,6 +1145,12 @@ export default {
               if (tenantId) {
                 if (!match[2] && request.method === "GET") {
                   response = await getTenantDetails(session.user, tenantId, env);
+                } else if (match[2] === "widget-installations" && request.method === "GET") {
+                  response = await listWidgetInstallations(session.user, tenantId, env);
+                } else if (match[2] === "widget-installations" && request.method === "POST") {
+                  response = await createWidgetInstallation(session.user, tenantId, env, request);
+                } else if (match[2] === "widget-installations" && match[3] && request.method === "PATCH") {
+                  response = await updateWidgetInstallation(session.user, tenantId, decodeURIComponent(match[3]), env, request);
                 } else if (match[2] === "clients" && request.method === "GET") {
                   response = await listClients(session.user, tenantId, env);
                 } else if (match[2] === "clients" && request.method === "POST") {
