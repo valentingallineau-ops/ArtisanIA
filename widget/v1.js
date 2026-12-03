@@ -28,7 +28,7 @@
       <style>
         :host { all: initial; color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
         *, *::before, *::after { box-sizing: border-box; }
-        .launcher { position: fixed; z-index: 2147483000; right: 22px; bottom: 22px; border: 0; border-radius: 999px; padding: 14px 20px; color: #fff; background: linear-gradient(120deg,#101d3b,#234d83); box-shadow: 0 8px 28px #07152d44; font: 650 15px/1.2 inherit; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+        .launcher { position: fixed; z-index: 2147483000; right: 22px; bottom: 22px; border: 0; border-radius: 999px; padding: 14px 20px; color: #fff; background: linear-gradient(120deg,#101d3b,#234d83); box-shadow: 0 8px 28px #07152d44; font: inherit; font-size: 15px; font-weight: 650; line-height: 1.2; cursor: pointer; display: flex; align-items: center; gap: 10px; }
         .launcher:hover { filter: brightness(1.08); transform: translateY(-1px); }
         .launcher:focus-visible, .close:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #f59e0b; outline-offset: 3px; }
         .dot { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 4px #f59e0b33; }
@@ -42,14 +42,14 @@
         form { display: grid; gap: 12px; padding: 18px 20px 20px; }
         .field { display: grid; gap: 5px; }
         label { color: #25334b; font-size: 12px; font-weight: 700; }
-        input, textarea { width: 100%; min-width: 0; border: 1px solid #d6deea; border-radius: 9px; padding: 10px 11px; color: #17233c; background: #fff; font: 14px/1.35 inherit; }
+        input, textarea { width: 100%; min-width: 0; border: 1px solid #d6deea; border-radius: 9px; padding: 10px 11px; color: #17233c; background: #fff; font: inherit; font-size: 14px; line-height: 1.35; }
         textarea { min-height: 94px; resize: vertical; }
         input::placeholder, textarea::placeholder { color: #8995a8; }
         .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .hint { margin: 0; color: #64728a; font-size: 11px; line-height: 1.4; }
         .consent { display: flex; align-items: flex-start; gap: 8px; color: #526078; font-size: 11px; line-height: 1.45; }
         .consent input { width: 15px; height: 15px; margin: 1px 0 0; flex: 0 0 auto; accent-color: #234d83; }
-        .submit { border: 0; border-radius: 10px; padding: 12px 16px; color: #fff; background: linear-gradient(110deg,#1b3d6c,#2865a2); font: 700 14px inherit; cursor: pointer; }
+        .submit { border: 0; border-radius: 10px; padding: 12px 16px; color: #fff; background: linear-gradient(110deg,#1b3d6c,#2865a2); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
         .submit:disabled { opacity: .6; cursor: wait; }
         .status { min-height: 18px; margin: 0; color: #526078; font-size: 12px; line-height: 1.4; }
         .status[data-state="success"] { color: #166534; }
