@@ -5,6 +5,13 @@ import { once } from "node:events";
 const token = process.env.LOCAL_MIGRATION_TOKEN;
 if (!token) throw new Error("LOCAL_MIGRATION_TOKEN is required for the local-only test.");
 
+function http(url, options = {}) {
+  return fetch(url, {
+    ...options,
+    signal: options.signal || AbortSignal.timeout(12_000)
+  });
+}
+
 function startWrangler(config, port) {
   const child = spawn("npx", [
     "wrangler", "dev", "--config", config, "--local",
@@ -28,7 +35,7 @@ async function waitForServer(url, child) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (child.exitCode !== null) throw new Error("Wrangler exited before the local server became ready.");
     try {
-      const response = await fetch(url);
+      const response = await http(url);
       if (response.status < 500) return;
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 400));
@@ -53,7 +60,7 @@ async function waitForVerificationUrl(child, email) {
 }
 
 async function migrate(url) {
-  const response = await fetch(url, {
+  const response = await http(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` }
   });
@@ -62,14 +69,14 @@ async function migrate(url) {
 }
 
 async function createVerifiedUser(baseUrl, child, user) {
-  const signup = await fetch(`${baseUrl}/api/auth/sign-up/email`, {
+  const signup = await http(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
     body: JSON.stringify(user)
   });
   assert.ok(signup.status < 300, `Local sign-up should succeed; received ${signup.status}: ${await signup.clone().text()}`);
 
-  const blockedSignin = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
+  const blockedSignin = await http(`${baseUrl}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
     body: JSON.stringify({ email: user.email, password: user.password })
@@ -77,11 +84,11 @@ async function createVerifiedUser(baseUrl, child, user) {
   assert.equal(blockedSignin.status, 403, "Unverified accounts must not receive a session.");
 
   const verificationUrl = await waitForVerificationUrl(child, user.email);
-  const verification = await fetch(verificationUrl, { redirect: "manual" });
+  const verification = await http(verificationUrl, { redirect: "manual" });
   assert.ok(verification.status === 302 || verification.status === 200,
     `Email verification should succeed; received ${verification.status}: ${await verification.clone().text()}`);
 
-  const signin = await fetch(`${baseUrl}/api/auth/sign-in/email`, {
+  const signin = await http(`${baseUrl}/api/auth/sign-in/email`, {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "http://localhost:4173" },
     body: JSON.stringify({ email: user.email, password: user.password })
@@ -97,6 +104,7 @@ const migrator = startWrangler("wrangler.auth-migrate.jsonc", 8790);
 try {
   const migrationUrl = "http://127.0.0.1:8790/";
   await waitForServer(migrationUrl, migrator);
+  console.log("auth-test: applying Better Auth D1 migrations");
   const first = await migrate(migrationUrl);
   assert.equal(first.ok, true);
   assert.equal(first.migrationMode, "local-only");
@@ -126,16 +134,19 @@ try {
     password: "Local-test-password-B-2026!"
   };
 
+  console.log("auth-test: verifying first test account");
   const cookieA = await createVerifiedUser(baseUrl, api, userA);
+  console.log("auth-test: verifying second test account");
   const cookieB = await createVerifiedUser(baseUrl, api, userB);
 
-  const meA = await fetch(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
+  const meA = await http(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
   assert.equal(meA.status, 200);
   const profileA = await meA.json();
   assert.equal(profileA.user.email, userA.email);
   assert.deepEqual(profileA.memberships, []);
 
-  const tenantAResponse = await fetch(`${baseUrl}/api/v1/tenants`, {
+  console.log("auth-test: creating first tenant");
+  const tenantAResponse = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ name: "Atelier de test A" })
@@ -145,7 +156,7 @@ try {
   assert.equal(tenantA.role, "owner");
   assert.equal(tenantA.plan, "free");
 
-  const tenantBResponse = await fetch(`${baseUrl}/api/v1/tenants`, {
+  const tenantBResponse = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieB },
     body: JSON.stringify({ name: "Atelier de test B" })
@@ -154,16 +165,17 @@ try {
   const tenantB = (await tenantBResponse.json()).tenant;
   assert.notEqual(tenantA.id, tenantB.id);
 
-  const listA = await fetch(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieA } });
-  const listB = await fetch(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieB } });
+  const listA = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieA } });
+  const listB = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieB } });
   assert.deepEqual((await listA.json()).tenants.map(item => item.id), [tenantA.id]);
   assert.deepEqual((await listB.json()).tenants.map(item => item.id), [tenantB.id]);
 
-  const detailsA = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}`, { headers: { Cookie: cookieA } });
+  const detailsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}`, { headers: { Cookie: cookieA } });
   assert.equal(detailsA.status, 200);
   assert.equal((await detailsA.json()).tenant.id, tenantA.id);
 
-  const createdClient = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
+  console.log("auth-test: testing tenant-scoped client endpoints");
+  const createdClient = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ name: "Client confidentiel A", email: "client-a@example.invalid", phone: "0600000000" })
@@ -171,37 +183,38 @@ try {
   assert.equal(createdClient.status, 201);
   const clientA = (await createdClient.json()).client;
 
-  const clientsA = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
+  const clientsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
   assert.equal(clientsA.status, 200);
   assert.deepEqual((await clientsA.json()).clients.map(item => item.id), [clientA.id]);
 
-  const crossTenantRead = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieB } });
+  const crossTenantRead = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieB } });
   assert.equal(crossTenantRead.status, 404, "A different tenant must not be readable.");
 
-  const crossTenantWrite = await fetch(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
+  const crossTenantWrite = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieB },
     body: JSON.stringify({ name: "Tentative non autorisée" })
   });
   assert.equal(crossTenantWrite.status, 404, "A different tenant must not be writable.");
 
-  const invalidCompany = await fetch(`${baseUrl}/api/v1/tenants`, {
+  const invalidCompany = await http(`${baseUrl}/api/v1/tenants`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ name: "  " })
   });
   assert.equal(invalidCompany.status, 400);
 
-  const noSession = await fetch(`${baseUrl}/api/v1/me`);
+  const noSession = await http(`${baseUrl}/api/v1/me`);
   assert.equal(noSession.status, 401);
 
-  const logout = await fetch(`${baseUrl}/api/auth/sign-out`, {
+  console.log("auth-test: checking sign-out");
+  const logout = await http(`${baseUrl}/api/auth/sign-out`, {
     method: "POST",
     headers: { Cookie: cookieA, Origin: "http://localhost:4173", "content-type": "application/json" },
     body: "{}"
   });
   assert.equal(logout.status, 200, `Sign-out should succeed; received ${logout.status}: ${await logout.clone().text()}`);
-  const afterLogout = await fetch(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
+  const afterLogout = await http(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
   assert.equal(afterLogout.status, 401);
 
   console.log("Better Auth full local flow passed: verification, sessions, sign-out, onboarding and tenant isolation.");
@@ -213,7 +226,7 @@ const defaultApi = startWrangler("wrangler.jsonc", 8788);
 try {
   const baseUrl = "http://127.0.0.1:8788";
   await waitForServer(`${baseUrl}/api/health`, defaultApi);
-  const signupDisabled = await fetch(`${baseUrl}/api/auth/sign-up/email`, {
+  const signupDisabled = await http(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: "Blocked", email: "blocked@example.invalid", password: "Local-test-password!" })
