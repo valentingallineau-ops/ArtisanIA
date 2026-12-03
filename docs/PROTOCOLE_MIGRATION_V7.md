@@ -1,0 +1,108 @@
+# Protocole de migration locale vers ArtisanIA V7
+
+**Statut : conception et contrat de migration — aucune migration réelle exécutée.**
+
+Ce protocole encadre le futur transfert des données d'une installation V1–V6 vers un espace entreprise V7. Il privilégie la conservation des données et la possibilité de revenir en arrière.
+
+## 1. Principes non négociables
+
+1. **Lecture seule de la source** : la migration ne supprime, ne réécrit et ne vide jamais le stockage local V1–V6.
+2. **Aperçu avant transfert** : l'utilisateur voit les volumes détectés, les éléments ignorés, les doublons possibles, les liens non résolus et les erreurs.
+3. **Consentement explicite** : aucun transfert ne démarre sans confirmation après l'aperçu.
+4. **Idempotence** : relancer une migration avec le même identifiant de lot ne crée pas de doublons.
+5. **Traçabilité** : chaque lot conserve un identifiant, la version du convertisseur, les compteurs et le résultat.
+6. **Isolation entreprise** : chaque écriture est rattachée au tenant issu de la session serveur, jamais à un tenant arbitraire fourni par le navigateur.
+7. **Pas de fusion destructive** : une collision ou une donnée ambiguë est signalée et soumise à arbitrage.
+8. **Sauvegarde préalable** : l'application demande une sauvegarde exportée et vérifie que le fichier est lisible avant le transfert.
+
+## 2. Sources locales connues
+
+| Source | Données | Traitement |
+|---|---|---|
+| `artisania.v1` | entreprise, tarifs, devis, séquence | convertir les paramètres et tarifs ; devis à contrôler avant import |
+| `artisania.business.v2` | clients, prospects, chantiers, tâches, factures, dépenses, notes, événements | source métier principale ; préserver les identifiants historiques |
+| `artisania.purchases.v5.1` | listes et commandes fournisseurs | comparer avec les copies V2 avant import |
+| `artisania.communication.v5.2` | historique et modèles de communication | préserver dates, canal et liens client/prospect |
+| `artisania.bank.v5.3` | transactions et rapprochements | importer avec statut de rapprochement et référence source |
+| `artisania.contact-agent.v6` | demandes entrantes, paramètres et textes d'accueil | convertir les demandes en prospects seulement selon une règle explicite, sans créer deux fois les mêmes fiches |
+| IndexedDB `artisania.documents.v4` | métadonnées et fichiers, corbeille | métadonnées en base ; fichiers privés en stockage objet, jamais en gros JSON |
+| `artisania.test` | données temporaires de test | exclure par défaut et signaler dans l'aperçu |
+
+Les clés V5 peuvent recopier des éléments déjà présents dans `artisania.business.v2`. Elles ne doivent donc pas être importées indépendamment sans déduplication.
+
+## 3. Déroulement en deux phases
+
+### Phase A — Prévisualisation sans écriture
+
+- Lire les clés locales et les stores IndexedDB autorisés.
+- Vérifier les versions et la structure des objets.
+- Calculer les compteurs par catégorie.
+- Repérer les identifiants absents ou répétés.
+- Repérer les références client/chantier/prospect qui ne pointent vers aucun élément.
+- Comparer les enregistrements V2 avec les sources spécialisées V5.
+- Distinguer les données réelles, les exemples et les éléments de test lorsque l'information existe.
+- Présenter les avertissements et les éléments qui nécessitent une décision.
+
+La prévisualisation ne crée aucune ligne dans la base distante et ne téléverse aucun document.
+
+### Phase B — Transfert confirmé
+
+- Créer un lot de migration lié au tenant courant.
+- Envoyer les enregistrements par lots limités et validés côté serveur.
+- Convertir les données avec une version identifiée du convertisseur.
+- Préserver chaque identifiant source dans `legacy_id` et les métadonnées de provenance.
+- Résoudre les relations après l'import des entités parentes.
+- Téléverser les fichiers documentaires dans un espace privé, avec vérification de taille et de type.
+- Enregistrer les erreurs par élément sans effacer la source.
+- Produire un bilan final : importés, ignorés, à vérifier, en erreur.
+
+## 4. Ordre de migration et relations
+
+1. Paramètres de l'entreprise et tarifs.
+2. Clients et prospects.
+3. Chantiers, puis tâches et actions de tâches.
+4. Devis, factures et dépenses.
+5. Fournisseurs, matériaux, listes et commandes.
+6. Communications et événements.
+7. Transactions bancaires et rapprochements.
+8. Documents et pièces jointes, après validation de leurs liens métier.
+
+Les références sont résolues dans le même tenant. Une relation qui pointe vers une entité absente est conservée comme référence historique dans le rapport, mais ne doit pas créer un lien métier invalide.
+
+## 5. Règles de doublons
+
+- **Même catégorie + même identifiant historique** : traiter comme déjà importé dans le même lot ; ne pas créer une seconde ligne.
+- **Copie entre V2 et une clé spécialisée V5** : choisir une source canonique selon le dictionnaire de données ; conserver la provenance secondaire dans le rapport.
+- **Identifiants différents mais contenu similaire** : signaler comme doublon potentiel, ne pas fusionner automatiquement.
+- **Même email ou téléphone** : indice de rapprochement seulement, jamais une preuve suffisante pour fusionner.
+- **Devis d'exemple ou données de démonstration** : exclure de l'import actif par défaut et afficher le motif.
+
+## 6. Documents V4
+
+Les documents sont traités séparément des enregistrements JSON :
+
+- vérifier le nom, le type MIME, la taille et l'identifiant ;
+- refuser les fichiers dépassant la limite définie par le serveur ;
+- stocker le binaire dans un espace objet privé ;
+- enregistrer les métadonnées et la clé objet dans la base ;
+- ne jamais exposer une URL publique permanente ;
+- vérifier l'intégrité après téléversement ;
+- garder les éléments de corbeille séparés et ne pas les restaurer automatiquement.
+
+## 7. Reprise, annulation et contrôle
+
+Chaque lot doit pouvoir être repris après une interruption grâce à son identifiant et à des écritures idempotentes. Une annulation arrête les nouveaux envois ; elle ne supprime pas automatiquement les éléments déjà importés. Toute suppression ultérieure doit faire l'objet d'une opération distincte, prévisualisée, autorisée et journalisée.
+
+Après transfert, comparer les compteurs source/destination et vérifier les relations. La source locale reste intacte jusqu'à ce que l'utilisateur ait contrôlé les données dans V7 et confirmé explicitement qu'il souhaite éventuellement la nettoyer.
+
+## 8. Conditions avant activation
+
+- routes métier nécessaires implémentées et testées ;
+- autorisations et limites de taille testées ;
+- sauvegarde locale exportée et relisible ;
+- aperçu vérifié par l'utilisateur ;
+- mécanisme de reprise et rapport d'erreurs testé ;
+- stockage documentaire privé configuré ;
+- tests multi-tenant prouvant qu'un tenant ne peut lire ni écrire les données d'un autre.
+
+**Aucune de ces étapes de conception n'autorise à elle seule une migration réelle.**
