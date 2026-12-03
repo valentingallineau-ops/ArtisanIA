@@ -269,6 +269,21 @@ try {
   assert.equal(updatedJobResponse.status, 200);
   assert.equal((await updatedJobResponse.json()).job.status, "termine");
 
+
+  const secondClientResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients\`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Second client for consistency test" })
+  });
+  assert.equal(secondClientResponse.status, 201);
+  const secondClient = (await secondClientResponse.json()).client;
+  const unsafeJobReassignment = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/jobs/\${jobA.id}\`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ client_id: secondClient.id })
+  });
+  assert.equal(unsafeJobReassignment.status, 409, "A job with linked tasks must not be reassigned to another client.");
+
   const updatedTaskResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks/${taskA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieA },
