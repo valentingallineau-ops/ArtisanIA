@@ -169,3 +169,35 @@ input::placeholder, textarea::placeholder { color: #a0aabb; }
   .stat-card span { font-size: 10px; }
   .stat-card strong { font-size: 21px; }
 }
+
+/* V7 brand finish: dark navy frame, blue/orange light, readable white work surfaces. */
+body{color:#f4f7fc;background:radial-gradient(ellipse at 18% 0%,rgba(28,92,151,.42),transparent 42%),radial-gradient(ellipse at 92% 18%,rgba(231,139,36,.12),transparent 28%),linear-gradient(140deg,#06172f,#0c2b4e 58%,#06172f)}
+.page-glow{background:radial-gradient(ellipse at 18% 0%,rgba(38,112,177,.32),transparent 62%),linear-gradient(130deg,#071a34,#0c2a4b)}
+.topbar{border-bottom-color:#254768;background:linear-gradient(100deg,rgba(6,23,47,.97),rgba(14,48,82,.94))}
+.brand{color:#f5f8fc}.brand small{color:#a6bfd8}
+.brand-mark{object-fit:cover;background:transparent;box-shadow:0 5px 18px rgba(0,0,0,.24)}
+.connection-state{color:#b4c7dc}
+.auth-intro h1{color:#f7f9fc}.auth-intro h1 span{background:linear-gradient(90deg,#8bd4ff,#ffad2e);background-clip:text;color:transparent}
+.intro-copy{color:#b2c5da}
+.intro-points strong{color:#f3f7fc}.intro-points small{color:#a7bdd4}
+.point-icon{border-color:#315777;color:#a8d7ff;background:#0d2b4b}
+.workspace{background:transparent}
+.sidebar{border-right-color:#254768;background:linear-gradient(180deg,#091f3c,#071a33)}
+.company-switcher{border-bottom-color:#284969}
+.company-switcher strong{color:#f0f5fb}.company-switcher small{color:#a2b8d0}
+.company-switcher select{border-color:#315777;color:#e8f1fb;background:#102f50}
+.nav-label{color:#7f9ab8}
+.nav-link{color:#b9cce0}.nav-link span{color:#8eabc9}
+.nav-link:hover{color:#fff;background:#12365b}
+.nav-link.active{color:#fff;background:linear-gradient(100deg,#164574,#1a3b61)}
+.nav-link.active span{color:#ffc15a}
+.sidebar-footer{border-top-color:#284969;color:#9eb4cc}
+.status-dot{background:#ffad32}
+.workspace-main{background:transparent}
+.workspace-header h1{color:#f7f9fc}
+.workspace-header>div:first-child>p:last-child{color:#b2c5da}
+.secure-pill{border-color:#37648a;color:#a7ddff;background:rgba(15,54,88,.78)}
+.workspace-message{color:#ffaaa0}
+.resource-count{color:#b2c5da}
+.app-footer{color:#93abc5}
+@media(max-width:760px){.sidebar{border-bottom-color:#284969;background:#091f3c}.main-navigation{scrollbar-color:#41698f #091f3c}.nav-link{color:#b9cce0}.nav-link.active{color:#fff}}

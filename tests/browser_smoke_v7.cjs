@@ -43,6 +43,7 @@ const { chromium } = require("playwright");
     const page = await context.newPage();
     await page.route("http://127.0.0.1:8787/**", pageApi);
     await page.goto("http://127.0.0.1:4173/app-v7/", { waitUntil: "domcontentloaded" });
+    assert.ok(await page.locator(".brand-mark").evaluate(img => img.complete && img.naturalWidth > 0), "The ArtisanIA brand icon must load in the artisan app.");
     await page.locator("#login-form [name=email]").fill("artisan@example.test");
     await page.locator("#login-form [name=password]").fill("Local-test-password!");
     await page.locator("#login-form button[type=submit]").click();
@@ -64,10 +65,17 @@ const { chromium } = require("playwright");
     await page.getByRole("button", { name: "Activer" }).click();
     await page.getByText("Widget activé pour les domaines autorisés.").waitFor();
 
+    const sitePage = await context.newPage();
+    await sitePage.goto("http://127.0.0.1:4173/site-v7/", { waitUntil: "domcontentloaded" });
+    await sitePage.locator("main h1").waitFor();
+    assert.ok(await sitePage.locator(".mark").evaluate(img => img.complete && img.naturalWidth > 0), "The ArtisanIA brand icon must load on the public site.");
+    await sitePage.close();
+
     signedIn = false;
     const adminPage = await context.newPage();
     await adminPage.route("http://127.0.0.1:8787/**", pageApi);
     await adminPage.goto("http://127.0.0.1:4173/admin-v7/", { waitUntil: "domcontentloaded" });
+    assert.ok(await adminPage.locator(".mark").evaluate(img => img.complete && img.naturalWidth > 0), "The ArtisanIA brand icon must load in the admin console.");
     await adminPage.locator('#admin-login-form [name="email"]').fill("admin@example.test");
     await adminPage.locator('#admin-login-form [name="password"]').fill("Local-admin-password!");
     await adminPage.locator('#admin-login-form button[type="submit"]').click();
