@@ -24,6 +24,7 @@ Références :
 - `backend/worker/src/migrate-auth.js` : Worker distinct pour appliquer le schéma Better Auth pendant les tests locaux ; il refuse toute exécution si `APP_ENV` n'est pas `local` et exige un jeton local.
 - `wrangler.jsonc` : configuration du Worker API et de la D1 locale.
 - `wrangler.auth-migrate.jsonc` : configuration du Worker de migration local, relié à la même D1 simulée.
+- `wrangler.auth-test.jsonc` : configuration de test isolée ; elle seule autorise temporairement les inscriptions dans la D1 locale.
 - `.dev.vars.example` : modèle de variables locales. Le vrai fichier `.dev.vars` est ignoré par Git.
 - `tests/api-worker.test.mjs` : tests unitaires du routage, de la fermeture par défaut et de CORS.
 - `tests/auth-d1-integration.mjs` : test de bout en bout local de la migration D1 et du routage Better Auth.
@@ -43,7 +44,7 @@ Références :
 ## 4. Ce qui n'est pas encore activé
 
 - Aucun compte utilisateur ne peut encore être créé publiquement.
-- L'envoi d'emails de vérification et de récupération n'est pas configuré.
+- L'envoi réel des emails de vérification et de récupération n'est pas configuré. Le test local capture les liens de vérification dans la sortie du Worker, sans envoyer de message.
 - Aucun domaine, Worker distant ou D1 distant n'a été créé.
 - Aucun module métier existant n'est encore synchronisé avec le cloud.
 - Aucun paiement, abonnement payant ou moyen de paiement n'est intégré.
@@ -58,13 +59,15 @@ La CI réalise maintenant les étapes suivantes sur une D1 simulée locale :
 3. Appliquer le schéma Better Auth avec `getMigrations`.
 4. Relancer la migration et vérifier qu'elle est idempotente (aucune table ou colonne recréée).
 5. Démarrer le Worker API sur la même D1 locale.
-6. Vérifier que l'API traite une demande de connexion, que l'inscription publique reste refusée et que le schéma n'est pas signalé comme indisponible.
+6. Dans une configuration locale dédiée, créer deux comptes de test, vérifier les emails via une boîte de test locale, bloquer la connexion avant vérification, puis vérifier la connexion et les cookies de session.
+7. Créer deux entreprises distinctes et vérifier que chaque compte ne voit que sa propre entreprise.
+8. Vérifier la déconnexion, le refus des routes privées sans session et le maintien du blocage des inscriptions dans la configuration API normale.
 
 Les identifiants utilisés dans la CI sont temporaires et propres aux tests. Aucun secret réel ni compte cloud n'est nécessaire.
 
 ## 6. Étape suivante
 
-Après validation de ces tests, la suite sera de tester un véritable parcours de session en environnement local, puis de renforcer les autorisations multi-entreprises et la gestion des sessions. L'envoi d'emails sera configuré seulement lorsque le parcours d'inscription sera prêt.
+Le parcours de session, la vérification email locale, la création d'entreprise, l'isolation multi-entreprises et la déconnexion sont désormais couverts par le test local automatisé. La suite est de renforcer les droits par rôle, l'accès aux données métier et la gestion des migrations de données V1–V6. Un fournisseur d'email réel sera configuré seulement lorsque le parcours d'inscription sera prêt.
 
 ## 7. Action utilisateur
 
