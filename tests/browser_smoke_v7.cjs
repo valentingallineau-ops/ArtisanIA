@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
   const tenant = { id: "tenant-test-1", name: "Atelier de test", role: "owner", plan: "free" };
   const clients = [];
   const widgets = [];
+  let tenantCreated = false;
   const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", member_count: 1, created_at: "2026-12-03" }];
   const pageApi = async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
@@ -15,7 +16,7 @@ const { chromium } = require("playwright");
     if (path === "/api/auth/sign-out" && method === "POST") { signedIn = false; return send(200, { success: true }); }
     if (path === "/api/v1/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-test", name: "Test", email: "artisan@example.test" }, memberships: [] }) : send(401, { error: "authentication_required" });
     if (path === "/api/v1/tenants" && method === "GET") return send(200, { tenants: signedIn && tenant ? [tenant] : [] });
-    if (path === "/api/v1/tenants" && method === "POST") return send(201, { tenant });
+    if (path === "/api/v1/tenants" && method === "POST") { tenantCreated = true; platformTenants[0].name = tenant.name; return send(201, { tenant }); }
     if (path === "/api/v1/platform/me" && method === "GET") return signedIn ? send(200, { user: { id: "user-admin" }, role: "platform_admin" }) : send(401, { error: "authentication_required" });
     if (path === "/api/v1/platform/overview" && method === "GET") return send(200, { overview: { tenants: 1, active_users: 1, inbound_requests: 2, active_subscriptions: 1 } });
     if (path === "/api/v1/platform/tenants" && method === "GET") return send(200, { tenants: platformTenants });
@@ -72,9 +73,8 @@ const { chromium } = require("playwright");
     await adminPage.locator('#login-form button[type="submit"]').click();
     await adminPage.getByRole("heading", { name: "Administration" }).waitFor();
     await adminPage.getByText("Atelier de test", { exact: true }).waitFor();
-    await adminPage.getByRole("button", { name: "Suspendre" }).click();
     adminPage.once("dialog", dialog => dialog.accept());
-    await adminPage.getByRole("button", { name: "Suspendre" }).click().catch(() => {});
+    await adminPage.getByRole("button", { name: "Suspendre" }).click();
     await adminPage.getByText("suspended", { exact: true }).waitFor();
     console.log("V7 browser smoke test passed: artisan login, onboarding, client, widget and platform admin.");
   } finally {
