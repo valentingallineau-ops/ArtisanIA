@@ -338,7 +338,7 @@
   }
 
   async function copyWidgetCode(widget) {
-    const snippet = '<script src="' + location.origin.replace(/\\/app-v7$/, "") + '/widget/v1.js" data-widget-id="' +
+    const snippet = '<script src="' + new URL("../widget/v1.js", location.href).href + '/widget/v1.js" data-widget-id="' +
       widget.public_id + '" data-api-base="' + API_BASE + '" defer></script>';
     try {
       await navigator.clipboard.writeText(snippet);
@@ -408,7 +408,7 @@
       const control = form.elements.namedItem(field.name);
       const value = control.value.trim();
       if (field.name === "allowed_origins") {
-        body.allowed_origins = value.split(/[\\n,;]+/).map(origin => origin.trim()).filter(Boolean);
+        body.allowed_origins = value.split(/[\n,;]+/).map(origin => origin.trim()).filter(Boolean);
       } else if (value) {
         body[field.name] = value;
       }
