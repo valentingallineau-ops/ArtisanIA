@@ -371,6 +371,20 @@ try {
   const inboundList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/inbound-requests`, { headers: { Cookie: cookieA } });
   assert.deepEqual((await inboundList.json()).requests.map(item => item.id), [inboundA.id]);
 
+  const updatedInbound = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/inbound-requests/${inboundA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ status: "in_progress", internal_note: "Demande prise en charge" })
+  });
+  assert.equal(updatedInbound.status, 200);
+  assert.equal((await updatedInbound.json()).request.status, "in_progress");
+  const crossTenantInboundUpdate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/inbound-requests/${inboundA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ status: "intrusion" })
+  });
+  assert.equal(crossTenantInboundUpdate.status, 404, "A different tenant must not update an inbox request.");
+
   const communicationResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
