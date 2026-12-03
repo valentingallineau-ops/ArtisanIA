@@ -239,10 +239,10 @@ async function updateClient(user, tenantId, clientId, env, request) {
     values[field] = typeof value === "string" ? value.trim() || null : null;
   }
   const now = new Date().toISOString(), auditId = crypto.randomUUID();
-  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
   try {
     await env.DB.batch([
-      env.DB.prepare(\`UPDATE clients SET \${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL\`).bind(...fields.map(field => values[field]),now,tenantId,clientId),
+      env.DB.prepare(`UPDATE clients SET ${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL`).bind(...fields.map(field => values[field]),now,tenantId,clientId),
       env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'client.updated','client',?,?,?)").bind(auditId,tenantId,user.id,clientId,JSON.stringify({ fields }),now)
     ]);
   } catch { return json({ error: "client_update_failed" }, 500); }
@@ -687,10 +687,10 @@ async function updateSupplier(user, tenantId, supplierId, env, request) {
     values[field] = typeof value === "string" ? value.trim() || null : null;
   }
   const now = new Date().toISOString(), auditId = crypto.randomUUID();
-  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
   try {
     await env.DB.batch([
-      env.DB.prepare(\`UPDATE suppliers SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,supplierId),
+      env.DB.prepare(`UPDATE suppliers SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,supplierId),
       env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'supplier.updated','supplier',?,?,?)").bind(auditId,tenantId,user.id,supplierId,JSON.stringify({ fields }),now)
     ]);
   } catch { return json({ error: "supplier_update_failed" }, 500); }
@@ -727,10 +727,10 @@ async function updateInvoice(user, tenantId, invoiceId, env, request) {
     if (!client) return json({ error: "client_not_found" }, 404);
   }
   const now = new Date().toISOString(), auditId = crypto.randomUUID();
-  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
   try {
     await env.DB.batch([
-      env.DB.prepare(\`UPDATE invoices SET \${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL\`).bind(...fields.map(field => values[field]),now,tenantId,invoiceId),
+      env.DB.prepare(`UPDATE invoices SET ${assignments} WHERE tenant_id = ? AND id = ? AND archived_at IS NULL`).bind(...fields.map(field => values[field]),now,tenantId,invoiceId),
       env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'invoice.updated','invoice',?,?,?)").bind(auditId,tenantId,user.id,invoiceId,JSON.stringify({ fields }),now)
     ]);
   } catch { return json({ error: "invoice_update_failed" }, 500); }
@@ -767,10 +767,10 @@ async function updateExpense(user, tenantId, expenseId, env, request) {
     if (!supplier) return json({ error: "supplier_not_found" }, 404);
   }
   const now = new Date().toISOString(), auditId = crypto.randomUUID();
-  const assignments = [...fields.map(field => \`\${field} = ?\`), "updated_at = ?"].join(", ");
+  const assignments = [...fields.map(field => `${field} = ?`), "updated_at = ?"].join(", ");
   try {
     await env.DB.batch([
-      env.DB.prepare(\`UPDATE expenses SET \${assignments} WHERE tenant_id = ? AND id = ?\`).bind(...fields.map(field => values[field]),now,tenantId,expenseId),
+      env.DB.prepare(`UPDATE expenses SET ${assignments} WHERE tenant_id = ? AND id = ?`).bind(...fields.map(field => values[field]),now,tenantId,expenseId),
       env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'expense.updated','expense',?,?,?)").bind(auditId,tenantId,user.id,expenseId,JSON.stringify({ fields }),now)
     ]);
   } catch { return json({ error: "expense_update_failed" }, 500); }
