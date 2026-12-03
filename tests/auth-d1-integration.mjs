@@ -188,14 +188,14 @@ try {
   assert.deepEqual((await clientsA.json()).clients.map(item => item.id), [clientA.id]);
 
 
-  const updatedClientResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${clientA.id}\`, {
+  const updatedClientResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients/${clientA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ phone: "0611223344", notes: "Fiche mise à jour" })
   });
   assert.equal(updatedClientResponse.status, 200);
   assert.equal((await updatedClientResponse.json()).client.phone, "0611223344");
-  const crossTenantClientUpdate = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${clientA.id}\`, {
+  const crossTenantClientUpdate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients/${clientA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieB },
     body: JSON.stringify({ name: "Modification interdite" })
@@ -300,13 +300,13 @@ try {
   assert.equal(unsafeJobReassignment.status, 409, "A job with linked tasks must not be reassigned to another client.");
 
 
-  const archivedClientResponse = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients/\${secondClient.id}\`, {
+  const archivedClientResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients/${secondClient.id}`, {
     method: "DELETE",
     headers: { Cookie: cookieA }
   });
   assert.equal(archivedClientResponse.status, 200);
   assert.equal((await archivedClientResponse.json()).archived, true);
-  const clientsAfterArchive = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/clients\`, { headers: { Cookie: cookieA } });
+  const clientsAfterArchive = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
   assert.ok(!(await clientsAfterArchive.json()).clients.some(item => item.id === secondClient.id), "Archived clients must be hidden from the active list.");
 
   const updatedTaskResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks/${taskA.id}`, {
@@ -371,7 +371,7 @@ try {
   assert.equal(expenseResponse.status, 201, `Expense creation should succeed: ${await expenseResponse.clone().text()}`);
   const expenseA = (await expenseResponse.json()).expense;
 
-  const updatedSupplier = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/suppliers/\${supplierA.id}\`, {
+  const updatedSupplier = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/suppliers/${supplierA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ phone: "0612345678", notes: "Fournisseur vérifié" })
@@ -379,7 +379,7 @@ try {
   assert.equal(updatedSupplier.status, 200);
   assert.equal((await updatedSupplier.json()).supplier.phone, "0612345678");
 
-  const updatedInvoice = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/invoices/\${invoiceA.id}\`, {
+  const updatedInvoice = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/invoices/${invoiceA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ status: "sent", amount_cents: 130000 })
@@ -387,7 +387,7 @@ try {
   assert.equal(updatedInvoice.status, 200);
   assert.equal((await updatedInvoice.json()).invoice.amount_cents, 130000);
 
-  const updatedExpense = await http(\`\${baseUrl}/api/v1/tenants/\${tenantA.id}/expenses/\${expenseA.id}\`, {
+  const updatedExpense = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/expenses/${expenseA.id}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", Cookie: cookieA },
     body: JSON.stringify({ status: "paid", amount_cents: 4690 })
