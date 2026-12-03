@@ -442,6 +442,15 @@ try {
   });
   assert.equal(communicationResponse.status, 201, `Communication should succeed: ${await communicationResponse.clone().text()}`);
   const communicationA = (await communicationResponse.json()).communication;
+
+  const updatedCommunication = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications/${communicationA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ follow_up_done: true, subject: "Premier contact effectué" })
+  });
+  assert.equal(updatedCommunication.status, 200);
+  assert.equal((await updatedCommunication.json()).communication.follow_up_done, 1);
+
   const communicationList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications`, { headers: { Cookie: cookieA } });
   assert.deepEqual((await communicationList.json()).communications.map(item => item.id), [communicationA.id]);
 
@@ -453,6 +462,15 @@ try {
   assert.equal(eventResponse.status, 201, `Calendar event should succeed: ${await eventResponse.clone().text()}`);
   const eventA = (await eventResponse.json()).event;
   assert.equal(eventA.client_id, clientA.id, "Calendar event should inherit the linked job's client.");
+
+  const updatedEvent = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/calendar-events/${eventA.id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ event_time: "10:00", status: "confirmed" })
+  });
+  assert.equal(updatedEvent.status, 200);
+  assert.equal((await updatedEvent.json()).event.event_time, "10:00");
+
   const eventList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/calendar-events`, { headers: { Cookie: cookieA } });
   assert.deepEqual((await eventList.json()).events.map(item => item.id), [eventA.id]);
 
