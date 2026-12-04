@@ -73,6 +73,9 @@ assert manifest["lang"] == "fr"
 assert all((ROOT / icon["src"]).is_file() for icon in manifest["icons"])
 assert "artisania.business.v2" in module
 assert "artisania.v1" in html, "Original quote storage key missing"
+assert 'data-act="export-full-v1-v6"' in html, "Complete V1-V6 backup action missing"
+assert "artisania-v1-v6-full-backup" in html, "Portable full backup format missing"
+assert "documentsTrash" in html and "75*1024*1024" in html, "Full backup must preserve the document trash with a bounded export size"
 assert "function migrateQuotes" in module
 assert "function runCommand" in module
 assert "invoices:[]" in module and "expenses:[]" in module
