@@ -25,7 +25,7 @@
     "invoicePayments", "expenses", "suppliers", "materials",
     "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines",
     "communications", "communicationTemplates", "bankTransactions",
-    "inboundRequests", "documents", "brainEntities"
+    "inboundRequests", "documents", "brainEntities", "brainLinks"
   ];
 
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -132,7 +132,7 @@
     if (!object(backup) || backup.format !== "artisania-v1-v6-full-backup" || backup.version !== 1) {
       return {
         sourceFormat: null, readyForImport: false, collections: Object.fromEntries(COLLECTIONS.map(key => [key, []])),
-        companySettings: null, documentBlobs: [], excludedExamples: [], issues: [{ level: "error", source: "backup", message: "Format de sauvegarde complète V1–V6 non reconnu." }],
+        companySettings: null, agentSettings: null, documentBlobs: [], excludedExamples: [], issues: [{ level: "error", source: "backup", message: "Format de sauvegarde complète V1–V6 non reconnu." }],
         errorCount: 1, warningCount: 0, requiresReview: false, targetIdsGenerated: false, transferred: false,
         stats: Object.fromEntries(COLLECTIONS.map(key => [key, 0]))
       };
@@ -216,6 +216,17 @@
       }
       return value;
     };
+
+    if (ct.settings && object(ct.settings)) {
+      rows.agentSettings = {
+        business_name: nullable(ct.settings.businessName),
+        welcome_message: nullable(ct.settings.welcome),
+        acknowledgement_message: nullable(ct.settings.ack),
+        settings_json: raw(ct.settings),
+        source_key: KEY.contact,
+        legacy_payload_json: raw(ct.settings)
+      };
+    }
 
     if (v1Valid.v === 1 && object(v1Valid.company)) {
       const company = v1Valid.company;
@@ -543,15 +554,37 @@
 
     brainEntries.forEach(entry => add("brainEntities", entry, entry.sourceKey, record => ({
       entity_type: nullable(record.type) || "legacy",
-      source_type: nullable(record.sourceType || record.source_type),
-      source_id: nullable(record.sourceId || record.source_id),
+      source_type: nullable(record.source),
+      source_id: nullable(record.sourceId),
       data_json: raw(record.data || record),
       confidence: Number.isFinite(Number(record.confidence)) ? Number(record.confidence) : 1,
       status: nullable(record.status) || "confirmed"
     }), { required: ["entity_type"] }));
 
+    const brainIds = new Set(brainEntries.map(entry => entry.legacyId));
+    const seenBrainLinks = new Set();
+    brainEntries.forEach(entry => list(entry.record.links).forEach((link, index) => {
+      if (!object(link) || !str(link.id) || !str(link.type)) {
+        issues.push({ level: "warning", source: entry.sourceKey, collection: "brainLinks", message: "Lien de mémoire invalide dans l'entité " + entry.legacyId + "." });
+        return;
+      }
+      if (!brainIds.has(str(link.id))) {
+        issues.push({ level: "warning", source: entry.sourceKey, collection: "brainLinks", message: "Entité cible de mémoire introuvable (" + str(link.id) + ")." });
+        return;
+      }
+      const signature = entry.legacyId + "|" + str(link.type) + "|" + str(link.id);
+      if (seenBrainLinks.has(signature)) return;
+      seenBrainLinks.add(signature);
+      rows.brainLinks.push({
+        legacy_id: "brain-link:" + encodeURIComponent(signature),
+        source_key: entry.sourceKey, from_entity_legacy_id: entry.legacyId,
+        to_entity_legacy_id: str(link.id), link_type: str(link.type), legacy_payload_json: raw(link)
+      });
+    }));
+
     const stats = Object.fromEntries(COLLECTIONS.map(key => [key, rows[key].length]));
     stats.companySettings = rows.companySettings ? rows.companySettings.length : 0;
+    stats.agentSettings = rows.agentSettings ? 1 : 0;
     stats.excludedExamples = excludedExamples.length;
     stats.documentBlobs = documentBlobs.length;
     const errorCount = issues.filter(item => item.level === "error").length;
@@ -563,6 +596,7 @@
       readyForImport: errorCount === 0,
       requiresReview: warningCount > 0 || excludedExamples.length > 0,
       companySettings: rows.companySettings || [],
+      agentSettings: rows.agentSettings || null,
       collections: Object.fromEntries(COLLECTIONS.map(key => [key, rows[key]])),
       documentBlobs,
       excludedExamples,
