@@ -59,6 +59,10 @@ jobs:
         run: node --check widget/v1.js
       - name: Check V7 migration scanner JavaScript syntax
         run: node --check app-v7/migration-v1-v6.js
+      - name: Check V1-V6 migration normalizer syntax
+        run: node --check app-v7/migration-normalizer-v1-v6.js
+      - name: Check V1-V6 normalizer test syntax
+        run: node --check tests/migration-normalizer-v1-v6.test.cjs
       - name: Check V7 workspace JavaScript syntax
         run: node --check app-v7/app.js
       - name: Check V7 admin console JavaScript syntax
@@ -95,6 +99,8 @@ jobs:
         run: npm run api:test:d1
       - name: Test V7 migration source scanner
         run: npm run migration:test
+      - name: Test V1-V6 migration normalizer
+        run: node --test tests/migration-normalizer-v1-v6.test.cjs
       - name: Test V7 API worker guards
         run: npm run api:test
       - name: Validate Cloudflare Worker bundle (dry run only)
