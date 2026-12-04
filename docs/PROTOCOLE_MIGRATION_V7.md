@@ -145,3 +145,15 @@ Le convertisseur contrôle maintenant aussi les contraintes relationnelles qui n
 - Les chaînes base64 sont validées, leur taille binaire réelle est calculée, la limite historique de 25 Mo par fichier est appliquée et les écarts avec la taille déclarée sont signalés.
 
 Les avertissements ne sont pas assimilés à des erreurs techniques, mais imposent une revue humaine. Les erreurs bloquent le plan. Les fichiers sources et leurs payloads historiques restent inchangés. Ces contrôles ne constituent toujours pas un transfert : aucun identifiant cloud n'est créé et aucune donnée n'est envoyée à l'API.
+
+## 14. Arbitrage des sauvegardes concurrentes
+
+L'aperçu V7 ne fusionne plus silencieusement des sources qui contiennent des valeurs différentes pour une même collection. Les règles sont les suivantes :
+
+- Les données déjà présentes dans le stockage local de l'appareil sont prioritaires dans l'aperçu.
+- Si plusieurs fichiers distincts fournissent la même collection, le premier fichier reconnu est conservé provisoirement.
+- Si plusieurs sauvegardes complètes ou un export documentaire séparé se contredisent, le conflit est affiché.
+- Les sources non retenues ne sont pas fusionnées automatiquement. Le plan est marqué comme non prêt pour le transfert tant que le conflit n'a pas été arbitré.
+- La lecture reste strictement locale : aucun fichier ni aucune donnée métier n'est envoyé à l'API pendant cette étape.
+
+Cette règle évite qu'un fichier ancien remplace silencieusement des données plus récentes, ou qu'une sauvegarde provenant d'un autre appareil soit considérée comme intégralement importée alors qu'une partie a été écartée.
