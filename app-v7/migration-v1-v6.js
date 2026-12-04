@@ -364,7 +364,14 @@
       checkRefs(business.invoices, "clientId", clientIds, "invoices");
     }
 
-    const indexed = await readIndexedDocuments(opts.indexedDB, issues);
+    const portableDocumentsComplete = !!(fullBackup &&
+      Array.isArray(fullBackup.payload.documents) &&
+      Array.isArray(fullBackup.payload.documentsTrash) &&
+      !(fullBackup.payload.manifest && fullBackup.payload.manifest.documentsStatus === "not_inspected"));
+    const indexed = portableDocumentsComplete &&
+      (!opts.indexedDB || typeof opts.indexedDB.databases !== "function")
+      ? { available: false, docs: [], trash: [] }
+      : await readIndexedDocuments(opts.indexedDB, issues);
     if (indexed.available) {
       const docs = inspectDocumentRows(indexed.docs, "documents", KEYS.documents + "/docs", issues);
       const trash = inspectDocumentRows(indexed.trash, "documentsTrash", KEYS.documents + "/trash", issues);
