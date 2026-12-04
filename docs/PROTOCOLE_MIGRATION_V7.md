@@ -107,8 +107,21 @@ Après transfert, comparer les compteurs source/destination et vérifier les rel
 
 **Aucune de ces étapes de conception n'autorise à elle seule une migration réelle.**
 
-## Aperçu local V7
+## 9. Inventaire local V7 — première implémentation
 
-L'espace artisan V7 contient un écran **Migration V1–V6** qui accepte un fichier JSON de sauvegarde et affiche uniquement les quantités par collection. Le fichier est lu dans le navigateur ; aucun contenu n'est envoyé à l'API, stocké dans D1 ou supprimé. Les fichiers originaux V4 éventuellement conservés dans IndexedDB restent à inventorier séparément.
+L'écran **Migration V1–V6** appelle désormais `app-v7/migration-v1-v6.js`. Cette brique effectue un inventaire local en lecture seule :
 
-Cet aperçu n'est pas un import. Le futur parcours d'import doit encore ajouter la validation des champs, la détection des doublons et références orphelines, la correspondance des identifiants, une sauvegarde, une confirmation explicite, puis un import idempotent et vérifié.
+- lit les clés localStorage V1, V2, V5.1, V5.2, V5.3, V6 et la mémoire structurée V3 ;
+- compare les copies de listes/commandes, communications/modèles et transactions bancaires entre le CRM V2 et les stockages spécialisés V5, en s'appuyant sur les identifiants historiques ;
+- repère les identifiants manquants ou répétés et certains liens client/chantier non résolus, sans essayer de deviner une relation par le nom ;
+- compte séparément les demandes entrantes V6, les prospects déjà reliés à ces demandes, les documents actifs et la corbeille ;
+- accepte plusieurs fichiers JSON distincts : sauvegarde V1, payload métier V2, export de documents V4 et sauvegarde des demandes V6 ;
+- affiche les sources reconnues, les quantités, les doublons techniques et les anomalies à examiner.
+
+Pour IndexedDB, le lecteur vérifie d'abord que le navigateur permet d'énumérer les bases existantes. Il ouvre ensuite uniquement la base documentaire déjà présente et utilise exclusivement des transactions `readonly`. Si l'énumération sûre n'est pas disponible, il n'ouvre pas une base inconnue et demande d'utiliser l'export documentaire V4.
+
+**Limites actuelles :** cette étape est un inventaire et un diagnostic, pas encore un convertisseur complet. Elle ne sauvegarde pas automatiquement tous les stockages dans un fichier unique, ne crée aucune ligne dans D1, ne téléverse aucun document, ne fait pas encore l'arbitrage manuel des collisions et ne lance aucun import. Les contenus binaires des documents ne sont jamais décodés ou envoyés pendant l'aperçu. Les fichiers sélectionnés sont lus uniquement dans le navigateur.
+
+Les tests `tests/migration-v1-v6.test.cjs` et le test navigateur vérifient la détection des sources, les dédoublonnages par identifiant, les références orphelines, les documents, les formats invalides et la conservation des valeurs localStorage après analyse.
+
+La suite devra construire une **sauvegarde complète vérifiée**, le convertisseur de chaque collection, une table de correspondance des identifiants, puis le protocole d'import idempotent avec lots, reprise, contrôle des relations et consentement explicite.
