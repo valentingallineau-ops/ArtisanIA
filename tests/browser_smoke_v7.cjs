@@ -120,27 +120,40 @@ const { chromium } = require("playwright");
     await page.locator("#save-record-button").click();
     await page.getByText("Appel de suivi V7", { exact: true }).waitFor();
     await page.locator('[data-view="migration"]').click();
-    await page.locator("#migration-file").setInputFiles({
-      name: "sauvegarde-v6.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify({
-        version: 6,
-        clients: [{ name: "Client A" }, { name: "Client B" }],
-        prospects: [{ name: "Prospect A" }],
-        jobs: [{ title: "Chantier A" }],
-        invoices: [{ invoice_number: "FA-001" }],
-        expenses: [{ title: "Achat A" }],
-        communications: [{ subject: "Appel A" }],
-        purchaseLists: [{ name: "Liste A" }, { name: "Liste B" }],
-        purchaseOrders: [{ name: "Commande A" }],
-        company: { name: "Atelier de test" },
-        prices: [{ label: "Main d'œuvre" }]
-      }))
-    });
-    await page.getByText("Aperçu local prêt. Rien n'a été envoyé.", { exact: true }).waitFor();
+    const migrationSources = {
+      v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1" }], quotes: [] }),
+      v2: JSON.stringify({
+        version: 2,
+        clients: [{ id: "client-a", name: "Client A" }, { id: "client-b", name: "Client B" }],
+        prospects: [{ id: "prospect-a", name: "Prospect A" }],
+        jobs: [{ id: "job-a", title: "Chantier A" }],
+        tasks: [], suppliers: [], materials: [], events: [], notes: [],
+        invoices: [{ id: "invoice-a" }], expenses: [{ id: "expense-a" }],
+        communications: [{ id: "communication-a" }], communicationTemplates: [],
+        bankTransactions: [], purchaseLists: [{ id: "list-a" }, { id: "list-b" }],
+        purchaseOrders: []
+      })
+    };
+    await page.evaluate(sources => {
+      localStorage.setItem("artisania.v1", sources.v1);
+      localStorage.setItem("artisania.business.v2", sources.v2);
+    }, migrationSources);
+    const beforeMigrationScan = await page.evaluate(() => ({
+      v1: localStorage.getItem("artisania.v1"),
+      v2: localStorage.getItem("artisania.business.v2")
+    }));
+    await page.locator("#migration-scan-local").click();
+    await page.getByText("Analyse terminée en lecture seule. Aucune donnée n'a été envoyée ni modifiée.", { exact: true }).waitFor();
     assert.equal(await page.locator("#migration-count-clients").textContent(), "2");
+    assert.equal(await page.locator("#migration-count-prospects").textContent(), "1");
     assert.equal(await page.locator("#migration-count-purchaseLists").textContent(), "2");
+    assert.equal(await page.locator("#migration-count-prices").textContent(), "1");
     assert.equal(await page.locator("#migration-total").textContent(), "12");
+    const afterMigrationScan = await page.evaluate(() => ({
+      v1: localStorage.getItem("artisania.v1"),
+      v2: localStorage.getItem("artisania.business.v2")
+    }));
+    assert.deepEqual(afterMigrationScan, beforeMigrationScan, "Migration preview must not modify legacy localStorage.");
     await page.locator('[data-view="widget-installations"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="label"]').fill("Site atelier");
