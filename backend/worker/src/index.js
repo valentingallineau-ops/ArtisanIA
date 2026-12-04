@@ -1143,15 +1143,19 @@ export default {
           } else {
             const migrationMatch = url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/import-jobs(?:\\/([^/]+))?(?:\\/(confirm|cancel))?$/);
             if (migrationMatch) {
+              let tenantId = null;
+              let jobId = null;
               try {
-                const tenantId = decodeURIComponent(migrationMatch[1]);
-                const jobId = migrationMatch[2] ? decodeURIComponent(migrationMatch[2]) : null;
+                tenantId = decodeURIComponent(migrationMatch[1]);
+                jobId = migrationMatch[2] ? decodeURIComponent(migrationMatch[2]) : null;
+              } catch {
+                response = json({ error: "not_found" }, 404);
+              }
+              if (tenantId) {
                 response = await handleMigrationRequest(
                   request, tenantId, jobId, migrationMatch[3] || null,
                   session.user, env, getTenantMembership
                 );
-              } catch {
-                response = json({ error: "not_found" }, 404);
               }
             } else {
             const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses|inbound-requests|communications|calendar-events|widget-installations)(?:\/([^/]+(?:\/convert)?))?)?$/);
