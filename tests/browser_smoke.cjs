@@ -282,6 +282,42 @@ const { chromium } = require('playwright');
     await page.locator('[data-act="export-audit"]').click();
     const auditDownload = await auditDownloadPromise;
     assert.match(auditDownload.suggestedFilename(), /audit.*csv$/i);
+    // Portable complete backup includes all localStorage namespaces and document/trash manifests.
+    const fullBackupPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await fullBackupPage.goto('http://127.0.0.1:4173/#entreprise', { waitUntil: 'domcontentloaded' });
+    await fullBackupPage.locator('[data-act="export-full-v1-v6"]').waitFor();
+    const beforeFullBackup = await fullBackupPage.evaluate(() => ({
+      v1: localStorage.getItem('artisania.v1'),
+      v2: localStorage.getItem('artisania.business.v2'),
+      purchases: localStorage.getItem('artisania.purchases.v5.1'),
+      communications: localStorage.getItem('artisania.communication.v5.2'),
+      bank: localStorage.getItem('artisania.bank.v5.3'),
+      contact: localStorage.getItem('artisania.contact-agent.v6')
+    }));
+    const fullBackupDownloadPromise = fullBackupPage.waitForEvent('download');
+    await fullBackupPage.locator('[data-act="export-full-v1-v6"]').click();
+    const fullBackupDownload = await fullBackupDownloadPromise;
+    const fullBackupPath = '/tmp/artisania-full-v1-v6-backup.json';
+    await fullBackupDownload.saveAs(fullBackupPath);
+    const fullBackupJson = JSON.parse(await fs.readFile(fullBackupPath, 'utf8'));
+    assert.equal(fullBackupJson.format, 'artisania-v1-v6-full-backup');
+    assert.equal(fullBackupJson.version, 1);
+    assert.ok(fullBackupJson.localStorage['artisania.v1']);
+    assert.ok(fullBackupJson.localStorage['artisania.business.v2']);
+    assert.ok(Array.isArray(fullBackupJson.documents));
+    assert.ok(Array.isArray(fullBackupJson.documentsTrash));
+    assert.ok(fullBackupJson.manifest.sources.some(source => source.key === 'artisania.business.v2'));
+    const afterFullBackup = await fullBackupPage.evaluate(() => ({
+      v1: localStorage.getItem('artisania.v1'),
+      v2: localStorage.getItem('artisania.business.v2'),
+      purchases: localStorage.getItem('artisania.purchases.v5.1'),
+      communications: localStorage.getItem('artisania.communication.v5.2'),
+      bank: localStorage.getItem('artisania.bank.v5.3'),
+      contact: localStorage.getItem('artisania.contact-agent.v6')
+    }));
+    assert.deepEqual(afterFullBackup, beforeFullBackup, 'Full backup export must not alter any source storage.');
+    await fullBackupPage.close();
+
     await page.getByRole('button', { name: 'Bilan V5' }).click();
     await page.locator('[data-go="buy"]').click();
     await page.getByText('Achats et besoins').waitFor();
