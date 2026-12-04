@@ -20,24 +20,24 @@ function fakeIndexedDB(docs = [], trash = []) {
     async databases() { return [{ name: Migration.KEYS.documents, version: 1 }]; },
     open(name) {
       assert.equal(name, Migration.KEYS.documents);
-      return {
-        onsuccess: null, onerror: null, onblocked: null,
-        set onsuccess(fn) {
-          queueMicrotask(() => fn({ target: { result: {
-            objectStoreNames: { contains: key => Object.prototype.hasOwnProperty.call(stores, key) },
-            transaction(storeName, mode) {
-              calls.modes.push(mode);
-              assert.equal(mode, "readonly");
-              return { objectStore() { return { getAll() {
-                const request = { onsuccess: null, onerror: null };
-                queueMicrotask(() => request.onsuccess({ target: { result: stores[storeName] } }));
-                return request;
-              } }; } };
-            },
-            close() {}
-          } } }));
-        }
+      const database = {
+        objectStoreNames: { contains: key => Object.prototype.hasOwnProperty.call(stores, key) },
+        transaction(storeName, mode) {
+          calls.modes.push(mode);
+          assert.equal(mode, "readonly");
+          return { objectStore() { return { getAll() {
+            const request = { onsuccess: null, onerror: null };
+            queueMicrotask(() => request.onsuccess({ target: { result: stores[storeName] } }));
+            return request;
+          } }; } };
+        },
+        close() {}
       };
+      const request = { result: database, onerror: null, onblocked: null };
+      Object.defineProperty(request, "onsuccess", {
+        set(fn) { queueMicrotask(() => fn({ target: request })); }
+      });
+      return request;
     }
   };
 }
