@@ -6,6 +6,7 @@ import sqlite3
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "backend" / "d1" / "migrations" / "0001_platform_core.sql"
 WIDGET_RATE_LIMITS = ROOT / "backend" / "d1" / "migrations" / "0003_widget_rate_limits.sql"
+IMPORT_BATCHES = ROOT / "backend" / "d1" / "migrations" / "0004_resumable_import_batches.sql"
 
 def expect_integrity_error(db, sql, params):
     try:
@@ -19,6 +20,7 @@ def main():
     db.execute("PRAGMA foreign_keys = ON")
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
     db.executescript(WIDGET_RATE_LIMITS.read_text(encoding="utf-8"))
+    db.executescript(IMPORT_BATCHES.read_text(encoding="utf-8"))
 
     required = {
         "tenants", "memberships", "platform_roles", "clients", "prospects",
@@ -26,8 +28,8 @@ def main():
         "quote_lines", "invoices", "invoice_payments", "expenses", "suppliers",
         "materials", "purchase_lists", "purchase_orders", "communications",
         "bank_transactions", "widget_installations", "inbound_requests",
-        "documents", "import_jobs", "migration_id_map", "brain_entities", "brain_links",
-        "widget_rate_limits",
+        "documents", "import_jobs", "migration_id_map", "import_job_batches", "import_job_records",
+        "brain_entities", "brain_links", "widget_rate_limits",
     }
     found = {row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table'"
@@ -40,6 +42,44 @@ def main():
                ("tenant-a", "Entreprise A", now, now))
     db.execute("INSERT INTO tenants(id,name,created_at,updated_at) VALUES (?,?,?,?)",
                ("tenant-b", "Entreprise B", now, now))
+
+    # Import progress is tenant-bound, resumable and idempotent by source identity.
+    db.execute(
+        "INSERT INTO import_jobs(tenant_id,id,source_format,source_version,status,manifest_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        ("tenant-a", "import-a", "artisania-v1-v6-full-backup", "1", "preview", "{}", now, now),
+    )
+    db.execute(
+        "INSERT INTO import_job_batches(tenant_id,id,import_job_id,batch_number,collection,status,total_records,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("tenant-a", "batch-a", "import-a", 1, "clients", "pending", 1, now, now),
+    )
+    db.execute(
+        "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("tenant-a", "import-a", "batch-a", "artisania.business.v2", "client", "local-client-1", "clients", "pending", now, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO import_job_batches(tenant_id,id,import_job_id,batch_number,collection,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-b", "batch-cross-tenant", "import-a", 1, "clients", now, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("tenant-b", "import-a", "batch-a", "artisania.business.v2", "client", "foreign-record", "clients", now, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("tenant-a", "import-a", "batch-a", "artisania.business.v2", "client", "local-client-1", "clients", now, now),
+    )
+    db.execute(
+        "INSERT INTO migration_id_map(tenant_id,source_key,source_type,source_id,target_type,target_id,created_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-a", "artisania.business.v2", "client", "local-client-1", "clients", "client-a", now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO migration_id_map(tenant_id,source_key,source_type,source_id,target_type,target_id,created_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-a", "artisania.business.v2", "client", "local-client-2", "clients", "client-a", now),
+    )
 
     db.execute(
         "INSERT INTO widget_installations(tenant_id,id,public_id,label,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
@@ -113,7 +153,7 @@ def main():
 
     violations = list(db.execute("PRAGMA foreign_key_check"))
     assert not violations, f"Foreign key violations: {violations}"
-    print("D1 schema smoke tests passed: tables, tenant-scoped legacy IDs, cross-tenant FK isolation, relation checks, and tenant-local relations.")
+    print("D1 schema smoke tests passed: tenant isolation, business relations, idempotent source mapping, and resumable import batch boundaries.")
 
 if __name__ == "__main__":
     main()
