@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#101d3b">
   <title>ArtisanIA — Espace professionnel</title>
   <link rel="stylesheet" href="./styles.css">
+  <script src="./migration-v1-v6.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -130,28 +131,31 @@
         <section id="migration-content" class="migration-content" hidden>
           <article class="panel-card migration-card">
             <p class="eyebrow">Préparation sécurisée</p>
-            <h2>Prévisualiser une sauvegarde V1–V6</h2>
-            <p>Choisissez le fichier JSON exporté depuis votre ancienne application. ArtisanIA lit uniquement les noms de collections et leurs quantités pour préparer un aperçu.</p>
-            <label class="migration-upload">Sélectionner une sauvegarde JSON
-              <input id="migration-file" type="file" accept=".json,application/json">
-            </label>
+            <h2>Inventorier les données V1–V6</h2>
+            <p>Analyse en lecture seule des stockages locaux présents dans ce navigateur. Vous pouvez aussi sélectionner plusieurs sauvegardes distinctes (V1, V2 ou Documents V4).</p>
+            <div class="row migration-actions">
+              <button id="migration-scan-local" class="button button-primary" type="button">Analyser les données de cet appareil</button>
+              <label class="migration-upload">Ajouter des sauvegardes JSON
+                <input id="migration-file" type="file" accept=".json,application/json" multiple>
+              </label>
+            </div>
             <p id="migration-message" class="form-message" role="status" aria-live="polite"></p>
             <div id="migration-summary" class="migration-summary" hidden>
               <div class="migration-summary-head">
-                <div><span>Fichier analysé</span><strong id="migration-file-name">—</strong></div>
-                <div><span>Version détectée</span><strong id="migration-version">—</strong></div>
+                <div><span>Sources analysées</span><strong id="migration-file-name">—</strong></div>
+                <div><span>Type de données</span><strong id="migration-version">V1 à V6</strong></div>
                 <div><span>Éléments repérés</span><strong id="migration-total">—</strong></div>
               </div>
               <div class="table-wrap">
                 <table class="migration-table">
                   <thead><tr><th>Collection</th><th>Éléments</th></tr></thead>
                   <tbody id="migration-table-body"></tbody>
-                  <tfoot><tr><th>Paramètres entreprise</th><td id="migration-count-company">0</td></tr><tr><th>Tarifs</th><td id="migration-count-prices">0</td></tr></tfoot>
+                  <tfoot><tr><th>Paramètres entreprise</th><td id="migration-count-company">0</td></tr></tfoot>
                 </table>
               </div>
-              <p class="migration-warning">Les fichiers originaux de Documents V4 peuvent être stockés séparément dans IndexedDB et ne pas apparaître dans cette sauvegarde JSON.</p>
+              <div id="migration-diagnostics" class="migration-diagnostics" aria-live="polite"></div>
             </div>
-            <div class="migration-safety"><strong>Aucune migration n'est lancée ici.</strong><span>Ce contrôle ne transfère rien vers le cloud, ne modifie pas votre sauvegarde et ne supprime aucune donnée locale. L'import réel demandera une sauvegarde, un aperçu détaillé et votre confirmation explicite.</span></div>
+            <div class="migration-safety"><strong>Aucun transfert n'est lancé.</strong><span>L'analyse ne modifie ni localStorage ni IndexedDB et n'envoie aucune donnée à l'API. Les fichiers documentaires sont seulement comptés ; leurs contenus ne sont pas téléversés. L'import nécessitera ensuite une sauvegarde, une validation des relations et ton accord explicite.</span></div>
           </article>
         </section>
       </div>
