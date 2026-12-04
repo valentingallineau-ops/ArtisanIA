@@ -293,60 +293,97 @@
   }
 
 
-  async function previewMigrationFile(file) {
+  async function runMigrationScan(files = []) {
     const message = $("#migration-message");
     const summary = $("#migration-summary");
     const rows = $("#migration-table-body");
+    const diagnostics = $("#migration-diagnostics");
     summary.hidden = true;
     rows.replaceChildren();
+    diagnostics.replaceChildren();
     $("#migration-total").textContent = "—";
     $("#migration-file-name").textContent = "";
-    if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      showMessage(message, "Fichier trop volumineux pour cet aperçu (20 Mo maximum).");
+    if (!window.ArtisanIAMigrationV7) {
+      showMessage(message, "Le module d'analyse des anciennes données n'a pas pu être chargé.");
       return;
     }
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Le fichier ne contient pas une sauvegarde JSON reconnue.");
-      const source = parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data) ? parsed.data : parsed;
-      const collections = [
-        { key: "clients", label: "Clients" }, { key: "prospects", label: "Prospects" },
-        { key: "jobs", label: "Chantiers" }, { key: "tasks", label: "Tâches" },
-        { key: "suppliers", label: "Fournisseurs" }, { key: "materials", label: "Matériaux" },
-        { key: "quotes", label: "Devis" }, { key: "invoices", label: "Factures" },
-        { key: "expenses", label: "Dépenses" }, { key: "purchaseLists", label: "Listes d'achat" },
-        { key: "purchaseOrders", label: "Commandes fournisseurs" }, { key: "communications", label: "Communications" },
-        { key: "bankTransactions", label: "Opérations bancaires" }, { key: "events", label: "Événements" },
-        { key: "notes", label: "Notes" }, { key: "documents", label: "Documents référencés" }
-      ];
-      let total = 0;
-      collections.forEach(item => {
-        const value = source[item.key];
-        const count = Array.isArray(value) ? value.length : value && typeof value === "object" ? Object.keys(value).length : 0;
-        total += count;
+      const report = await window.ArtisanIAMigrationV7.scan({
+        storage: window.localStorage,
+        indexedDB: window.indexedDB,
+        files
+      });
+      window.artisaniaLastMigrationPreview = report;
+      window.artisaniaLastMigrationPreviewAt = new Date().toISOString();
+
+      window.ArtisanIAMigrationV7.COLLECTIONS.forEach(([key, label]) => {
         const row = document.createElement("tr");
-        const label = document.createElement("td");
+        const title = document.createElement("td");
         const number = document.createElement("td");
-        label.textContent = item.label;
-        number.id = "migration-count-" + item.key;
-        number.textContent = String(count);
-        row.append(label, number);
+        title.textContent = label;
+        number.id = "migration-count-" + key;
+        number.textContent = String(report.counts[key] || 0);
+        row.append(title, number);
         rows.appendChild(row);
       });
-      const company = source.company && typeof source.company === "object" ? Object.keys(source.company).length : 0;
-      const prices = Array.isArray(source.prices) ? source.prices.length : source.prices && typeof source.prices === "object" ? Object.keys(source.prices).length : 0;
-      $("#migration-count-company").textContent = String(company ? 1 : 0);
-      $("#migration-count-prices").textContent = String(prices);
-      total += company ? 1 : 0;
-      total += prices;
-      $("#migration-total").textContent = String(total);
-      $("#migration-file-name").textContent = file.name;
-      $("#migration-version").textContent = String(source.version ?? source.v ?? "non précisée");
+
+      $("#migration-count-company").textContent = report.companyFound ? "1" : "0";
+      $("#migration-total").textContent = String(report.total);
+      $("#migration-file-name").textContent = report.sources.length
+        ? report.sources.length + " source(s) détectée(s)"
+        : "Aucune source détectée";
+      $("#migration-version").textContent = "V1 à V6";
       summary.hidden = false;
-      showMessage(message, "Aperçu local prêt. Rien n'a été envoyé.", true);
+
+      const sourceHeading = document.createElement("h3");
+      sourceHeading.textContent = "Sources reconnues";
+      diagnostics.appendChild(sourceHeading);
+      const sourceList = document.createElement("ul");
+      report.sources.forEach(source => {
+        const item = document.createElement("li");
+        item.textContent = source.kind + " — " + source.name + " (" + source.items + " élément(s))";
+        sourceList.appendChild(item);
+      });
+      if (!report.sources.length) {
+        const item = document.createElement("li");
+        item.textContent = "Aucun stockage V1–V6 connu n'a été trouvé dans cet environnement.";
+        sourceList.appendChild(item);
+      }
+      diagnostics.appendChild(sourceList);
+
+      const info = document.createElement("p");
+      info.textContent = "Doublons techniques repérés : " + report.duplicateCopies +
+        " copie(s) · Prospects déjà liés à une demande V6 : " + report.linkedAgentProspects +
+        " · Taille des documents détectés : " + (report.documentBytes / (1024 * 1024)).toFixed(2) + " Mo.";
+      diagnostics.appendChild(info);
+
+      const issueHeading = document.createElement("h3");
+      issueHeading.textContent = "Contrôles à examiner (" + report.errorCount + " erreur(s), " + report.warningCount + " avertissement(s))";
+      diagnostics.appendChild(issueHeading);
+      if (report.issues.length) {
+        const issueList = document.createElement("ul");
+        report.issues.forEach(issue => {
+          const item = document.createElement("li");
+          item.textContent = "[" + issue.level.toUpperCase() + "] " +
+            (issue.source || "Source") + (issue.collection ? " · " + issue.collection : "") +
+            " — " + issue.message;
+          issueList.appendChild(item);
+        });
+        diagnostics.appendChild(issueList);
+      } else {
+        const clean = document.createElement("p");
+        clean.textContent = "Aucune anomalie de structure détectée dans les sources analysées.";
+        diagnostics.appendChild(clean);
+      }
+
+      if (report.testKeyPresent) {
+        const testNote = document.createElement("p");
+        testNote.textContent = "La clé temporaire artisania.test est présente ; elle est exclue de la migration.";
+        diagnostics.appendChild(testNote);
+      }
+      showMessage(message, "Analyse terminée en lecture seule. Aucune donnée n'a été envoyée ni modifiée.", true);
     } catch (error) {
-      showMessage(message, error.message || "Impossible de lire ce fichier JSON.");
+      showMessage(message, error.message || "Impossible d'analyser les sources locales.");
     }
   }
 
@@ -664,7 +701,12 @@
   document.querySelectorAll("[data-open-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.openView)));
   $("#tenant-switcher").addEventListener("change", event => setTenant(event.target.value));
   $("#refresh-button").addEventListener("click", () => setView(state.view));
-  $("#migration-file").addEventListener("change", event => previewMigrationFile(event.currentTarget.files?.[0]));
+  $("#migration-scan-local").addEventListener("click", () => runMigrationScan());
+  $("#migration-file").addEventListener("change", event => {
+    const files = Array.from(event.currentTarget.files || []);
+    runMigrationScan(files);
+    event.currentTarget.value = "";
+  });
   $("#create-record-button").addEventListener("click", async () => { await openCreateDialog(state.view); });
   $("#save-record-button").addEventListener("click", saveRecord);
   $("#record-form").addEventListener("submit", event => event.preventDefault());
