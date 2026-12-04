@@ -808,7 +808,7 @@ async function exportFullBackup(){
     }
   };
   const output=JSON.stringify(backup);
-  if(output.length>125*1024*1024){toast('Sauvegarde trop volumineuse. Aucune sauvegarde partielle n’a été téléchargée.');return}
+  if(new Blob([output]).size>125*1024*1024){toast('Sauvegarde trop volumineuse. Aucune sauvegarde partielle n’a été téléchargée.');return}
   saveFile('ArtisanIA-sauvegarde-complete-V1-V6-'+today()+'.json',output);
   toast('Sauvegarde complète préparée : '+sourceManifest.length+' source(s), '+(documents.length+documentsTrash.length)+' document(s). Conservez ce fichier en lieu sûr.');
 }
