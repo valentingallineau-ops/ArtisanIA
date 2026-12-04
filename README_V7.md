@@ -97,4 +97,7 @@ Les tests Playwright sont exécutés dans GitHub Actions. Le Worker est uniqueme
 
 La migration V1–V6 doit rester progressive : aperçu, sauvegarde, confirmation explicite, import idempotent et aucune suppression automatique de la source locale. La branche de développement ne doit être fusionnée dans `main` ni déployée qu'après validation explicite.
 
-- Aperçu local d’une sauvegarde V1–V6, en lecture seule et sans transfert.
+- Inventaire local multi-source V1–V6 : localStorage, IndexedDB documentaire et plusieurs sauvegardes JSON.
+- Détection préliminaire des copies V2/V5, identifiants manquants ou répétés, références CRM orphelines et demandes V6 déjà liées à un prospect.
+- Analyseur isolé dans `app-v7/migration-v1-v6.js`, sans accès réseau et sans écriture dans les stockages locaux.
+- Tests dédiés : `npm run migration:test`.
