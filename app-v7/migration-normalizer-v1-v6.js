@@ -58,7 +58,7 @@
     if (value == null || value === "") return null;
     if (typeof value === "number") return Number.isFinite(value) ? Math.round(value * 100) : null;
     let input = str(value).replace(/[€\s\u00a0]/g, "");
-    if (!input) return null;
+    if (!input || !/^[+-]?[0-9.,]+$/.test(input)) return null;
     const comma = input.lastIndexOf(",");
     const dot = input.lastIndexOf(".");
     if (comma >= 0 && dot >= 0) {
@@ -67,7 +67,6 @@
     } else if (comma >= 0) {
       input = input.replace(",", ".");
     }
-    input = input.replace(/[^0-9.+-]/g, "");
     const amount = Number(input);
     return Number.isFinite(amount) ? Math.round(amount * 100) : null;
   }
@@ -75,7 +74,14 @@
   function normalizeDate(value, source, field, issues) {
     const input = str(value);
     if (!input) return null;
-    if (/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(input)) return input.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(input)) {
+      const datePart = input.slice(0, 10);
+      const [year, month, day] = datePart.split("-").map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) return datePart;
+      issues.push({ level: "warning", source, message: "Date ISO invalide dans le champ " + field + " : " + input + "." });
+      return null;
+    }
     const french = input.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
     if (french) {
       const day = Number(french[1]), month = Number(french[2]), year = Number(french[3]);
@@ -91,7 +97,9 @@
   function normalizeTime(value) {
     const input = str(value);
     const match = input.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-    return match ? String(Number(match[1])).padStart(2, "0") + ":" + match[2] : null;
+    if (!match) return null;
+    const hour = Number(match[1]), minute = Number(match[2]);
+    return hour <= 23 && minute <= 59 ? String(hour).padStart(2, "0") + ":" + match[2] : null;
   }
 
   function sourceRecords(primary, secondary, type, primaryKey, secondaryKey, issues) {
@@ -143,12 +151,13 @@
     if (contact && contact.version !== 1) issues.push({ level: "error", source: KEY.contact, message: "Version de l'agent de contact différente de V1." });
     if (brain && brain.version !== 1) issues.push({ level: "error", source: KEY.brain, message: "Version de mémoire différente de V1." });
 
+    const v1Valid = v1 && v1.v === 1 ? v1 : {};
     const b = business && business.version === 2 ? business : {};
     const p = purchases || {};
     const c = communications || {};
     const bt = bank || {};
-    const ct = contact || {};
-    const mem = brain || {};
+    const ct = contact && contact.version === 1 ? contact : {};
+    const mem = brain && brain.version === 1 ? brain : {};
 
     const rows = Object.fromEntries(COLLECTIONS.map(key => [key, []]));
     const excludedExamples = [];
@@ -186,8 +195,8 @@
     const templateEntries = sourceRecords(b.communicationTemplates, c.templates, "communicationTemplates", KEY.business, KEY.communications, issues);
     const bankEntries = sourceRecords(b.bankTransactions, bt.transactions, "bankTransactions", KEY.business, KEY.bank, issues);
     const requestEntries = sourceRecords([], ct.requests, "inboundRequests", KEY.contact, KEY.contact, issues);
-    const priceEntries = sourceRecords([], v1 && v1.prices, "priceItems", KEY.v1, KEY.v1, issues);
-    const quoteEntries = sourceRecords([], v1 && v1.quotes, "quotes", KEY.v1, KEY.v1, issues);
+    const priceEntries = sourceRecords([], v1Valid.prices, "priceItems", KEY.v1, KEY.v1, issues);
+    const quoteEntries = sourceRecords([], v1Valid.quotes, "quotes", KEY.v1, KEY.v1, issues);
     const brainEntries = sourceRecords([], mem.entities, "brainEntities", KEY.brain, KEY.brain, issues);
 
     const clientIds = new Set(clientEntries.map(item => item.legacyId));
@@ -207,8 +216,8 @@
       return value;
     };
 
-    if (v1 && v1.v === 1 && object(v1.company)) {
-      const company = v1.company;
+    if (v1Valid.v === 1 && object(v1Valid.company)) {
+      const company = v1Valid.company;
       rows.companySettings = [{
         legal_name: nullable(company.nom), legal_form: nullable(company.forme), siren: nullable(company.siren),
         rcs: nullable(company.rcs), capital: nullable(company.capital), address: nullable(company.adresse),
