@@ -121,17 +121,17 @@ const { chromium } = require("playwright");
     await page.getByText("Appel de suivi V7", { exact: true }).waitFor();
     await page.locator('[data-view="migration"]').click();
     const migrationSources = {
-      v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1" }], quotes: [] }),
+      v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1", label: "Tarif test", pu: 10 }], quotes: [] }),
       v2: JSON.stringify({
         version: 2,
         clients: [{ id: "client-a", name: "Client A" }, { id: "client-b", name: "Client B" }],
         prospects: [{ id: "prospect-a", name: "Prospect A" }],
         jobs: [{ id: "job-a", title: "Chantier A" }],
         tasks: [], suppliers: [], materials: [], events: [], notes: [],
-        invoices: [{ id: "invoice-a" }], expenses: [{ id: "expense-a" }],
+        invoices: [{ id: "invoice-a", number: "FA-TEST", amount: 100 }], expenses: [{ id: "expense-a", title: "Dépense test", amount: 10 }],
         communications: [{ id: "communication-a" }], communicationTemplates: [],
-        bankTransactions: [], purchaseLists: [{ id: "list-a" }, { id: "list-b" }],
-        purchaseOrders: [{ id: "order-a" }]
+        bankTransactions: [], purchaseLists: [{ id: "list-a", title: "Liste test A" }, { id: "list-b", title: "Liste test B" }],
+        purchaseOrders: [{ id: "order-a", number: "ACH-TEST" }]
       })
     };
     await page.evaluate(sources => {
@@ -143,7 +143,8 @@ const { chromium } = require("playwright");
       v2: localStorage.getItem("artisania.business.v2")
     }));
     await page.locator("#migration-scan-local").click();
-    await page.getByText("Analyse terminée en lecture seule. Aucune donnée n'a été envoyée ni modifiée.", { exact: true }).waitFor();
+    await page.getByText("Analyse et conversion préparatoire terminées en lecture seule. Aucun transfert n'a été effectué.", { exact: true }).waitFor();
+    await page.getByText("Aucune erreur bloquante détectée par le convertisseur.", { exact: false }).waitFor();
     assert.equal(await page.locator("#migration-count-clients").textContent(), "2");
     assert.equal(await page.locator("#migration-count-prospects").textContent(), "1");
     assert.equal(await page.locator("#migration-count-purchaseLists").textContent(), "2");
