@@ -155,8 +155,8 @@
     }
     if (payload.format === "artisania-documents-v4" && payload.version === 1 && Array.isArray(payload.documents)) {
       const docs = inspectDocumentRows(payload.documents, "documents", fileName, issues);
-      state.counts.documents += docs.count;
-      state.documentBytes += docs.bytes;
+      state.counts.documents = Math.max(state.counts.documents, docs.count);
+      state.documentBytes = Math.max(state.documentBytes, docs.bytes);
       state.sources.push({ name: fileName, kind: "Sauvegarde documentaire V4", items: docs.count });
       return;
     }
