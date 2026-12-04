@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const Migration = require("../app-v7/migration-v1-v6.js");
+const MigrationPromise = import("../app-v7/migration-v1-v6.js").then(() => globalThis.ArtisanIAMigrationV7);
 
 function storageWith(values) {
   const calls = { reads: [], writes: 0 };
@@ -12,7 +12,7 @@ function storageWith(values) {
   };
 }
 
-function fakeIndexedDB(docs = [], trash = []) {
+function fakeIndexedDB(Migration, docs = [], trash = []) {
   const calls = { modes: [] };
   const stores = { docs, trash };
   return {
@@ -43,6 +43,7 @@ function fakeIndexedDB(docs = [], trash = []) {
 }
 
 test("scans every legacy storage read-only and deduplicates V5 copies by legacy ID", async () => {
+  const Migration = await MigrationPromise;
   const values = {
     [Migration.KEYS.v1]: JSON.stringify({
       v: 1, company: { nom: "Atelier test" }, prices: [{ id: "p1" }],
@@ -78,7 +79,7 @@ test("scans every legacy storage read-only and deduplicates V5 copies by legacy 
     "artisania.test": "1"
   };
   const storage = storageWith(values);
-  const indexedDB = fakeIndexedDB(
+  const indexedDB = fakeIndexedDB(Migration,
     [{ id: "doc1", name: "facture.pdf", size: 1024, mime: "application/pdf" }],
     [{ id: "doc2", name: "archive.pdf", size: 512, mime: "application/pdf" }]
   );
@@ -110,6 +111,7 @@ test("scans every legacy storage read-only and deduplicates V5 copies by legacy 
 });
 
 test("recognizes separate V1 and V4 JSON backups without decoding or uploading document bytes", async () => {
+  const Migration = await MigrationPromise;
   const storage = storageWith({});
   const files = [
     { name: "ArtisanIA-sauvegarde.json", size: 200, async text() {
@@ -129,6 +131,7 @@ test("recognizes separate V1 and V4 JSON backups without decoding or uploading d
 });
 
 test("reports corrupt JSON and unknown versions without overwriting the source", async () => {
+  const Migration = await MigrationPromise;
   const storage = storageWith({
     [Migration.KEYS.business]: "{not-json",
     [Migration.KEYS.v1]: JSON.stringify({ v: 99, quotes: [], prices: [] })
@@ -141,6 +144,7 @@ test("reports corrupt JSON and unknown versions without overwriting the source",
 });
 
 test("handles a browser without safe IndexedDB database enumeration", async () => {
+  const Migration = await MigrationPromise;
   const report = await Migration.scan({
     storage: storageWith({}),
     indexedDB: { open() { throw new Error("must not open an unknown database"); } }
