@@ -126,4 +126,8 @@ Pour IndexedDB, le lecteur vérifie d'abord que le navigateur permet d'énumére
 
 Les tests `tests/migration-v1-v6.test.cjs` et le test navigateur vérifient la détection des sources, les dédoublonnages par identifiant, les références orphelines, les documents, les formats invalides et la conservation des valeurs localStorage après analyse.
 
-La suite devra construire une **sauvegarde complète vérifiée**, le convertisseur de chaque collection, une table de correspondance des identifiants, puis le protocole d'import idempotent avec lots, reprise, contrôle des relations et consentement explicite.
+Le convertisseur pur `app-v7/migration-normalizer-v1-v6.js` est maintenant ajouté et branché à l'aperçu V7. Il prépare les tables métier et leurs sous-éléments (actions de tâches, lignes de devis/achats, paiements), les paramètres entreprise et agent, les demandes V6, les liens de mémoire et les métadonnées documentaires. Il convertit les montants en centimes entiers, normalise les dates reconnues, conserve `legacy_id`, `source_key` et `legacy_payload_json`, et conserve les binaires documentaires séparément en base64. Les devis d'exemple sont exclus par défaut. Les liens ne sont jamais devinés à partir d'un nom : les références manquantes sont signalées et laissées détachées.
+
+Le convertisseur n'attribue aucun identifiant cible, n'envoie rien à l'API et ne modifie aucune donnée. Une erreur sur un champ requis bloque le plan ; les avertissements imposent une vérification. Les tests couvrent les conversions monétaires, les relations, les sous-éléments, les doublons V2/V5, les paramètres de l'agent et les liens de mémoire.
+
+La suite devra construire la table de correspondance des identifiants, puis le protocole d'import idempotent avec lots, reprise, contrôle des relations, sauvegarde de la cible et consentement explicite.
