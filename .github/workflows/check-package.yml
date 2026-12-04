@@ -57,6 +57,10 @@ jobs:
         run: node --check contact-agent-v6.js
       - name: Check public contact widget syntax
         run: node --check widget/v1.js
+      - name: Check V7 Worker entry and migration module syntax
+        run: |
+          node --check backend/worker/src/index.js
+          node --check backend/worker/src/migration.js
       - name: Check V7 migration scanner JavaScript syntax
         run: node --check app-v7/migration-v1-v6.js
       - name: Check V1-V6 migration normalizer syntax
