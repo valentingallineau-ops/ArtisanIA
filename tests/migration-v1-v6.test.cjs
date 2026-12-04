@@ -26,8 +26,8 @@ function fakeIndexedDB(Migration, docs = [], trash = []) {
           calls.modes.push(mode);
           assert.equal(mode, "readonly");
           return { objectStore() { return { getAll() {
-            const request = { onsuccess: null, onerror: null };
-            queueMicrotask(() => request.onsuccess({ target: { result: stores[storeName] } }));
+            const request = { onsuccess: null, onerror: null, result: stores[storeName] };
+            queueMicrotask(() => request.onsuccess({ target: request }));
             return request;
           } }; } };
         },
