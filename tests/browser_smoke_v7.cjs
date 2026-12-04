@@ -155,6 +155,29 @@ const { chromium } = require("playwright");
       v2: localStorage.getItem("artisania.business.v2")
     }));
     assert.deepEqual(afterMigrationScan, beforeMigrationScan, "Migration preview must not modify legacy localStorage.");
+
+    const conflictingBackup = {
+      format: "artisania-v1-v6-full-backup",
+      version: 1,
+      localStorage: {
+        "artisania.v1": JSON.stringify({ v: 1, company: { nom: "Autre atelier" }, prices: [], quotes: [] })
+      },
+      documents: [],
+      documentsTrash: [],
+      manifest: { documentsStatus: "included" }
+    };
+    await page.locator("#migration-file").setInputFiles({
+      name: "sauvegarde-conflit.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(conflictingBackup))
+    });
+    await page.getByText("Conflit(s) entre sources détecté(s) — arbitrage obligatoire avant tout transfert.", { exact: true }).waitFor();
+    assert.ok(await page.getByText(/Le stockage local de cet appareil est prioritaire/).count() > 0);
+    const afterConflictPreview = await page.evaluate(() => ({
+      v1: localStorage.getItem("artisania.v1"),
+      v2: localStorage.getItem("artisania.business.v2")
+    }));
+    assert.deepEqual(afterConflictPreview, beforeMigrationScan, "Conflicting backup preview must remain read-only.");
     await page.locator('[data-view="widget-installations"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="label"]').fill("Site atelier");
