@@ -163,6 +163,7 @@ test("reads a complete V1-V6 backup file as a portable source snapshot", async (
   assert.equal(report.companyFound, true);
   assert.equal(report.documentBytes, 2560);
   assert.ok(report.sources.some(source => source.kind === "Sauvegarde complète V1–V6"));
+  assert.ok(!report.issues.some(issue => issue.message.includes("sans risque")));
   assert.equal(report.transferred, false);
   assert.equal(storage.calls.writes, 0);
 });
