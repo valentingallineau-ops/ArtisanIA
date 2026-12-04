@@ -191,3 +191,14 @@ La mémoire est un index de contexte dérivé de données métier, pas une copie
 ## 13. Limites de cet inventaire
 
 Cet inventaire décrit les propriétés explicitement observées dans les formulaires et chemins de sauvegarde consultés. Certaines collections acceptent des champs historiques ou ajoutés par d'autres versions. C'est pour cela que le payload original complet doit être conservé durant la première migration et que le schéma ne doit pas jeter silencieusement les champs inconnus.
+
+
+## 14. Convertisseur V1–V6 vers le modèle V7
+
+Le module \`app-v7/migration-normalizer-v1-v6.js\` est un convertisseur pur, séparé de l'interface et de l'API. Il produit un plan intermédiaire sans \`tenant_id\` ni identifiant cible. Chaque enregistrement porte son identifiant historique, sa source et le JSON historique d'origine. Les références relationnelles restent des identifiants historiques jusqu'à la future résolution serveur.
+
+Le plan couvre les collections métier et les sous-collections connues : actions de tâches, lignes de devis, paiements, lignes de listes et commandes d'achat, communications, demandes entrantes, documents et mémoire structurée. Les paramètres de l'agent V6 sont conservés séparément pour pouvoir configurer la future installation du widget. Les liens de mémoire sont préparés séparément des entités.
+
+Les montants sont convertis en centimes entiers ; les formats français usuels sont reconnus. Les dates impossibles, identifiants absents, champs requis manquants et références non résolues sont signalés. Aucun lien n'est automatiquement déduit d'un simple nom. Les devis d'exemple sont exclus du plan actif et listés dans les éléments exclus.
+
+Le plan reste local et temporaire. Il ne constitue pas encore un import : la table \`migration_id_map\`, l'API d'import en lots, les sauvegardes côté cible, la reprise après interruption et le stockage objet privé des fichiers restent à construire.
