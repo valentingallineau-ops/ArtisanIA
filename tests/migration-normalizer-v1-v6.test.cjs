@@ -153,3 +153,81 @@ test("rejects unsupported backup format without creating any records", async () 
   assert.equal(plan.collections.clients.length, 0);
   assert.equal(plan.errorCount, 1);
 });
+
+test("keeps inbound requests compatible with the one-contact SQL constraint", async () => {
+  const N = await NormalizerPromise;
+  const source = backupWith({
+    "artisania.business.v2": {
+      version: 2,
+      clients: [{ id: "client-1", name: "Client converti" }],
+      prospects: [{ id: "prospect-1", name: "Prospect converti" }],
+      jobs: [], tasks: [], suppliers: [], materials: [], events: [], notes: [],
+      invoices: [], expenses: [], communications: [], communicationTemplates: [],
+      bankTransactions: [], purchaseLists: [], purchaseOrders: []
+    },
+    "artisania.contact-agent.v6": {
+      version: 1,
+      requests: [{ id: "request-1", name: "Client converti", message: "Demande", clientId: "client-1", prospectId: "prospect-1" }]
+    }
+  });
+  const plan = N.createPlan(source);
+  const request = plan.collections.inboundRequests[0];
+  assert.equal(request.client_legacy_id, "client-1");
+  assert.equal(request.prospect_legacy_id, null);
+  assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("simultanément un client et un prospect")));
+  assert.ok(JSON.parse(request.legacy_payload_json).prospectId === "prospect-1");
+  assert.equal(plan.readyForImport, true);
+  assert.equal(plan.requiresReview, true);
+});
+
+test("validates foreign references from quote and purchase lines", async () => {
+  const N = await NormalizerPromise;
+  const source = backupWith({
+    "artisania.v1": {
+      v: 1, prices: [{ id: "price-1", label: "Bois" }],
+      quotes: [{ id: "quote-1", num: "DEV-001", lignes: [
+        { id: "quote-line-1", designation: "Bois", qte: 1, pu: 10, prixId: "missing-price" }
+      ] }]
+    },
+    "artisania.business.v2": {
+      version: 2, clients: [], prospects: [], jobs: [], tasks: [], suppliers: [],
+      materials: [], events: [], notes: [], invoices: [], expenses: [], communications: [],
+      communicationTemplates: [], bankTransactions: [],
+      purchaseLists: [{ id: "list-1", title: "Achats", lines: [
+        { id: "list-line-1", title: "Vis", materialId: "missing-material", quantity: 1 }
+      ] }],
+      purchaseOrders: []
+    }
+  });
+  const plan = N.createPlan(source);
+  assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("prixId non résolue")));
+  assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("materialId non résolue")));
+  assert.equal(plan.collections.quoteLines[0].price_legacy_id, "missing-price");
+  assert.equal(plan.collections.purchaseListLines[0].material_legacy_id, "missing-material");
+  assert.equal(plan.requiresReview, true);
+});
+
+test("blocks duplicate source IDs and invalid or duplicated document binaries", async () => {
+  const N = await NormalizerPromise;
+  const source = backupWith({
+    "artisania.business.v2": {
+      version: 2,
+      clients: [{ id: "client-1", name: "Premier" }, { id: "client-1", name: "Copie" }],
+      prospects: [], jobs: [], tasks: [], suppliers: [], materials: [], events: [], notes: [],
+      invoices: [], expenses: [], communications: [], communicationTemplates: [],
+      bankTransactions: [], purchaseLists: [], purchaseOrders: []
+    }
+  }, [
+    { id: "doc-1", name: "document.pdf", mime: "application/pdf", size: 3, base64: "YWJj" }
+  ], [
+    { id: "doc-1", name: "copie.pdf", mime: "application/pdf", size: 3, base64: "YWJj" },
+    { id: "doc-2", name: "incorrect.pdf", mime: "application/pdf", size: 3, base64: "not base64!" }
+  ]);
+  const plan = N.createPlan(source);
+  assert.equal(plan.readyForImport, false);
+  assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("Identifiant historique répété dans la même source")));
+  assert.ok(plan.issues.some(issue => issue.level === "error" && issue.message.includes("Identifiant documentaire présent plusieurs fois")));
+  assert.ok(plan.issues.some(issue => issue.level === "error" && issue.message.includes("Encodage base64 invalide")));
+  assert.equal(plan.collections.documents.length, 2);
+  assert.equal(plan.documentBlobs.length, 1);
+});
