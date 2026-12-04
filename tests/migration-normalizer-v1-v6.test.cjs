@@ -134,7 +134,8 @@ test("flags missing IDs, required fields and unresolved links instead of guessin
   assert.ok(plan.issues.some(issue => issue.message.includes("clientId non résolue")));
   assert.ok(plan.issues.some(issue => issue.message.includes("champ(s) requis title")));
   assert.equal(plan.collections.clients.length, 0);
-  assert.equal(plan.collections.jobs[0].client_legacy_id, "unknown-client");
+  assert.equal(plan.collections.jobs[0].client_legacy_id, null);
+  assert.equal(JSON.parse(plan.collections.jobs[0].legacy_payload_json).clientId, "unknown-client");
 });
 
 test("converts French and international currency formats to integer cents", async () => {
@@ -203,8 +204,10 @@ test("validates foreign references from quote and purchase lines", async () => {
   const plan = N.createPlan(source);
   assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("prixId non résolue")));
   assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("materialId non résolue")));
-  assert.equal(plan.collections.quoteLines[0].price_legacy_id, "missing-price");
-  assert.equal(plan.collections.purchaseListLines[0].material_legacy_id, "missing-material");
+  assert.equal(plan.collections.quoteLines[0].price_legacy_id, null);
+  assert.equal(plan.collections.purchaseListLines[0].material_legacy_id, null);
+  assert.equal(JSON.parse(plan.collections.quoteLines[0].legacy_payload_json).prixId, "missing-price");
+  assert.equal(JSON.parse(plan.collections.purchaseListLines[0].legacy_payload_json).materialId, "missing-material");
   assert.equal(plan.requiresReview, true);
 });
 
