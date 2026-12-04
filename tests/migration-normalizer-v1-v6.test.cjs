@@ -110,7 +110,7 @@ test("flags missing IDs, required fields and unresolved links instead of guessin
     "artisania.business.v2": {
       version: 2,
       clients: [{ name: "Client sans ID" }],
-      prospects: [], jobs: [{ id: "job-1", clientId: "unknown-client" }],
+      prospects: [], jobs: [{ id: "job-1", clientId: "unknown-client", title: "Chantier sans client" }],
       tasks: [{ id: "task-1", title: "", jobId: "unknown-job" }],
       suppliers: [], materials: [], events: [], notes: [], invoices: [], expenses: [],
       communications: [], communicationTemplates: [], bankTransactions: [], purchaseLists: [], purchaseOrders: []
