@@ -172,7 +172,7 @@ const { chromium } = require("playwright");
       buffer: Buffer.from(JSON.stringify(conflictingBackup))
     });
     await page.getByText("Conflit(s) entre sources détecté(s) — arbitrage obligatoire avant tout transfert.", { exact: true }).waitFor();
-    assert.ok(await page.getByText(/Le stockage local de cet appareil est prioritaire/).count() > 0);
+    assert.ok(await page.getByText(/source prioritaire de cet aperçu est le stockage local de cet appareil/).count() > 0);
     const afterConflictPreview = await page.evaluate(() => ({
       v1: localStorage.getItem("artisania.v1"),
       v2: localStorage.getItem("artisania.business.v2")
