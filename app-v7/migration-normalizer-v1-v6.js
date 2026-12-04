@@ -223,7 +223,8 @@
     const relation = (id, ids, field, sourceKey, collection) => {
       const value = nullable(id);
       if (value && !ids.has(value)) {
-        issues.push({ level: "warning", source: sourceKey, collection, message: "Référence " + field + " non résolue (" + value + "). Le lien restera détaché ; le texte historique est conservé." });
+        issues.push({ level: "warning", source: sourceKey, collection, message: "Référence " + field + " non résolue (" + value + "). Le lien métier est détaché ; la référence reste conservée dans les données historiques." });
+        return null;
       }
       return value;
     };
