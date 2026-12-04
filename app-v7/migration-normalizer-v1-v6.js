@@ -465,7 +465,8 @@
         subject: nullable(record.subject), body: nullable(record.body),
         follow_up_date: normalizeDate(record.follow, entry.sourceKey, "follow", issues),
         follow_up_done: record.done ? 1 : 0, task_legacy_id: relation(record.taskId, taskIds, "taskId", entry.sourceKey, "communications")
-      }));
+      };
+    }));
 
     templateEntries.forEach(entry => add("communicationTemplates", entry, entry.sourceKey, record => ({
       name: nullable(record.name), subject: nullable(record.subject), body: nullable(record.body),
