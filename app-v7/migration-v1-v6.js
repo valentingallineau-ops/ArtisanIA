@@ -56,11 +56,16 @@
   }
 
   function addRecordIssues(key, records, source, issues) {
+    const seen = new Set();
     records.forEach((record, index) => {
       if (!isObject(record)) {
         issues.push({ level: "error", source, collection: key, message: "Élément " + (index + 1) + " ignoré dans l'analyse : ce n'est pas un objet." });
       } else if (record.id == null || text(record.id).trim() === "") {
         issues.push({ level: "warning", source, collection: key, message: "Un élément ne possède pas d'identifiant historique ; il devra être vérifié avant import." });
+      } else if (seen.has(text(record.id))) {
+        issues.push({ level: "warning", source, collection: key, message: "Identifiant historique répété : " + text(record.id) + ". Collision à arbitrer avant import." });
+      } else {
+        seen.add(text(record.id));
       }
     });
   }
@@ -156,8 +161,8 @@
       return;
     }
     if (payload.v === 1 && Array.isArray(payload.quotes) && Array.isArray(payload.prices)) {
-      state.counts.quotes += payload.quotes.length;
-      state.counts.prices += payload.prices.length;
+      state.counts.quotes = Math.max(state.counts.quotes, payload.quotes.length);
+      state.counts.prices = Math.max(state.counts.prices, payload.prices.length);
       if (isObject(payload.company) && Object.keys(payload.company).length) state.companyFound = true;
       addRecordIssues("quotes", payload.quotes, fileName, issues);
       addRecordIssues("prices", payload.prices, fileName, issues);
@@ -170,7 +175,7 @@
       return;
     }
     if (payload.version === 1 && Array.isArray(payload.requests)) {
-      state.counts.inboundRequests += payload.requests.length;
+      state.counts.inboundRequests = Math.max(state.counts.inboundRequests, payload.requests.length);
       addRecordIssues("inboundRequests", payload.requests, fileName, issues);
       state.sources.push({ name: fileName, kind: "Sauvegarde agent de contact V6", items: payload.requests.length });
       return;
@@ -297,6 +302,26 @@
         });
         state.sources.push({ name: file.name, kind: "CRM V2 fourni en fichier", items: businessCollections.reduce((sum, key) => sum + array(payload[key]).length, 0) });
       });
+    }
+
+    // Report unresolved direct CRM references without trying to guess a match by name.
+    if (business && business.version === 2) {
+      const clientIds = new Set(array(business.clients).filter(isObject).map(item => text(item.id)).filter(Boolean));
+      const jobIds = new Set(array(business.jobs).filter(isObject).map(item => text(item.id)).filter(Boolean));
+      const checkRefs = (records, field, targetIds, collection) => array(records).forEach((item, index) => {
+        if (!isObject(item) || item[field] == null || item[field] === "") return;
+        if (!targetIds.has(text(item[field]))) {
+          issues.push({ level: "warning", source: KEYS.business, collection, message: "Référence " + field + " non résolue à l'élément " + (index + 1) + " ; le lien devra être vérifié." });
+        }
+      });
+      checkRefs(business.jobs, "clientId", clientIds, "jobs");
+      checkRefs(business.tasks, "clientId", clientIds, "tasks");
+      checkRefs(business.tasks, "jobId", jobIds, "tasks");
+      checkRefs(business.events, "clientId", clientIds, "events");
+      checkRefs(business.events, "jobId", jobIds, "events");
+      checkRefs(business.notes, "clientId", clientIds, "notes");
+      checkRefs(business.notes, "jobId", jobIds, "notes");
+      checkRefs(business.invoices, "clientId", clientIds, "invoices");
     }
 
     const indexed = await readIndexedDocuments(opts.indexedDB, issues);
