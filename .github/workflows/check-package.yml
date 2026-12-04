@@ -57,6 +57,8 @@ jobs:
         run: node --check contact-agent-v6.js
       - name: Check public contact widget syntax
         run: node --check widget/v1.js
+      - name: Check V7 migration scanner JavaScript syntax
+        run: node --check app-v7/migration-v1-v6.js
       - name: Check V7 workspace JavaScript syntax
         run: node --check app-v7/app.js
       - name: Check V7 admin console JavaScript syntax
@@ -91,6 +93,8 @@ jobs:
       - name: Test Better Auth against local D1
         timeout-minutes: 3
         run: npm run api:test:d1
+      - name: Test V7 migration source scanner
+        run: npm run migration:test
       - name: Test V7 API worker guards
         run: npm run api:test
       - name: Validate Cloudflare Worker bundle (dry run only)
