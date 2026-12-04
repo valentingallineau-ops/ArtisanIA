@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "backend" / "d1" / "migrations" / "0001_platform_core.sql"
 WIDGET_RATE_LIMITS = ROOT / "backend" / "d1" / "migrations" / "0003_widget_rate_limits.sql"
 IMPORT_BATCHES = ROOT / "backend" / "d1" / "migrations" / "0004_resumable_import_batches.sql"
+MIGRATION_TARGETS = ROOT / "backend" / "d1" / "migrations" / "0005_migration_targets.sql"
 
 def expect_integrity_error(db, sql, params):
     try:
@@ -21,6 +22,7 @@ def main():
     db.executescript(SCHEMA.read_text(encoding="utf-8"))
     db.executescript(WIDGET_RATE_LIMITS.read_text(encoding="utf-8"))
     db.executescript(IMPORT_BATCHES.read_text(encoding="utf-8"))
+    db.executescript(MIGRATION_TARGETS.read_text(encoding="utf-8"))
 
     required = {
         "tenants", "memberships", "platform_roles", "clients", "prospects",
@@ -29,7 +31,7 @@ def main():
         "materials", "purchase_lists", "purchase_orders", "communications",
         "bank_transactions", "widget_installations", "inbound_requests",
         "documents", "import_jobs", "migration_id_map", "import_job_batches", "import_job_records",
-        "brain_entities", "brain_links", "widget_rate_limits",
+        "brain_entities", "brain_links", "widget_rate_limits", "agent_settings",
     }
     found = {row[0] for row in db.execute(
         "SELECT name FROM sqlite_master WHERE type='table'"
@@ -87,6 +89,20 @@ def main():
     db.execute(
         "INSERT INTO migration_id_map(tenant_id,source_key,source_type,source_id,target_type,target_id,created_at) VALUES (?,?,?,?,?,?,?)",
         ("tenant-a", "artisania.business.v2", "client", "local-client-1", "clients", "client-a", now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO migration_id_map(tenant_id,source_key,source_type,source_id,target_type,target_id,created_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-a", "artisania.business.v2.backup", "client", "local-client-1", "clients", "client-a-duplicate", now),
+    )
+    db.execute(
+        "INSERT INTO agent_settings(tenant_id,business_name,welcome_message,acknowledgement_message,settings_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+        ("tenant-a", "Atelier A", "Bonjour", "Demande reçue", "{}", now, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO agent_settings(tenant_id,business_name,settings_json,created_at,updated_at) VALUES (?,?,?,?,?)",
+        ("tenant-b", "Atelier B", "{}", now, now),
     )
     expect_integrity_error(
         db,
