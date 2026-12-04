@@ -102,7 +102,7 @@ def main():
     expect_integrity_error(
         db,
         "INSERT INTO agent_settings(tenant_id,business_name,settings_json,created_at,updated_at) VALUES (?,?,?,?,?)",
-        ("tenant-b", "Atelier B", "{}", now, now),
+        ("tenant-missing", "Atelier B", "{}", now, now),
     )
     expect_integrity_error(
         db,
