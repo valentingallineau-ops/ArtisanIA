@@ -86,14 +86,18 @@ async function stopWrangler(child) {
 
 async function waitForServer(url, child) {
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Wrangler exited before the local server became ready (${child.exitCode ?? child.signalCode}).`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      const diagnostics = String(child.capturedOutput || "").split(/\\r?\\n/).slice(-80).join("\\n");
+      throw new Error(`Wrangler exited before the local server became ready (${child.exitCode ?? child.signalCode}).\\n` + diagnostics);
+    }
     try {
       const response = await http(url);
       if (response.status < 500) return;
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 400));
   }
-  throw new Error("Timed out while waiting for the local Wrangler server.");
+  const diagnostics = String(child.capturedOutput || "").split(/\\r?\\n/).slice(-80).join("\\n");
+  throw new Error("Timed out while waiting for the local Wrangler server.\\n" + diagnostics);
 }
 
 async function waitForVerificationUrl(child, email) {
