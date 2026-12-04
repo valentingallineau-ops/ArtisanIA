@@ -58,10 +58,15 @@ test("converts a complete V1-V6 backup into normalized V7 records without target
       transactions: [{ id: "bank-1", description: "Copie" }, { id: "bank-2", date: "2026-12-03", description: "Achat bois", amount: "-25,50", linkType: "expense", linkId: "expense-1" }]
     },
     "artisania.contact-agent.v6": {
-      version: 1, requests: [{ id: "request-1", name: "Sophie Durand", phone: "0622222222", message: "Besoin d'une réparation", clientId: "client-1", prospectId: "prospect-1", priority: "high", status: "new", createdAt: "2026-12-03T10:00:00.000Z" }]
+      version: 1,
+      settings: { businessName: "Atelier Martin", welcome: "Bienvenue", ack: "Demande reçue" },
+      requests: [{ id: "request-1", name: "Sophie Durand", phone: "0622222222", message: "Besoin d'une réparation", clientId: "client-1", prospectId: "prospect-1", priority: "high", status: "new", createdAt: "2026-12-03T10:00:00.000Z" }]
     },
     "artisania.brain.memory.v1": {
-      version: 1, entities: [{ id: "memory-1", type: "client", sourceType: "client", sourceId: "client-1", data: { name: "Jean Martin" }, confidence: 0.9 }]
+      version: 1, entities: [
+        { id: "memory-1", type: "client", source: "v2", sourceId: "client-1", data: { name: "Jean Martin" }, confidence: 0.9, links: [{ type: "related", id: "memory-2" }] },
+        { id: "memory-2", type: "job", source: "v2", sourceId: "job-1", data: { title: "Charpente" }, confidence: 0.8, links: [] }
+      ]
     }
   }, [
     { id: "doc-1", name: "facture.pdf", mime: "application/pdf", size: 2048, sha: "abc", clientId: "client-1", jobId: "job-1", base64: "JVBERi0=" }
@@ -75,6 +80,8 @@ test("converts a complete V1-V6 backup into normalized V7 records without target
   assert.equal(plan.transferred, false);
   assert.equal(plan.targetIdsGenerated, false);
   assert.equal(plan.companySettings[0].legal_name, "Atelier Martin");
+  assert.equal(plan.agentSettings.business_name, "Atelier Martin");
+  assert.equal(plan.agentSettings.acknowledgement_message, "Demande reçue");
   assert.equal(plan.collections.clients.length, 1);
   assert.equal(plan.collections.priceItems[0].unit_price_cents, 1250);
   assert.equal(plan.collections.quotes.length, 1);
@@ -99,7 +106,10 @@ test("converts a complete V1-V6 backup into normalized V7 records without target
   assert.equal(plan.collections.documents.length, 2);
   assert.equal(plan.collections.documents[1].state, "trash");
   assert.equal(plan.documentBlobs.length, 2);
+  assert.equal(plan.collections.brainEntities.length, 2);
   assert.equal(plan.collections.brainEntities[0].entity_type, "client");
+  assert.equal(plan.collections.brainEntities[0].source_type, "v2");
+  assert.equal(plan.collections.brainLinks.length, 1);
   assert.equal(plan.errorCount, 0);
   assert.ok(plan.issues.some(issue => issue.level === "info" && issue.message.includes("Copie ignorée")));
 });
