@@ -109,18 +109,20 @@ Après transfert, comparer les compteurs source/destination et vérifier les rel
 
 ## 9. Inventaire local V7 — première implémentation
 
-L'écran **Migration V1–V6** appelle désormais `app-v7/migration-v1-v6.js`. Cette brique effectue un inventaire local en lecture seule :
+L'ancienne application dispose maintenant d'une action **Entreprise → Sauvegarde → Exporter sauvegarde complète V1–V6**. Elle réunit les clés localStorage V1–V6 connues, les documents actifs et les documents de la corbeille V4 dans un fichier JSON portable. Les fichiers binaires sont encodés en base64, les métadonnées et identifiants sont conservés, et le fichier est refusé si la sauvegarde documentaire dépasse la limite de sécurité de 75 Mo. La création utilise uniquement des lectures et laisse les sources intactes. Le fichier contient des données confidentielles : il doit rester privé.
+
+L'écran **Migration V1–V6** appelle désormais `app-v7/migration-v1-v6.js`. Il peut analyser les stockages locaux du navigateur ou le fichier complet exporté depuis un autre navigateur/origine. Cette brique effectue un inventaire en lecture seule :
 
 - lit les clés localStorage V1, V2, V5.1, V5.2, V5.3, V6 et la mémoire structurée V3 ;
 - compare les copies de listes/commandes, communications/modèles et transactions bancaires entre le CRM V2 et les stockages spécialisés V5, en s'appuyant sur les identifiants historiques ;
 - repère les identifiants manquants ou répétés et certains liens client/chantier non résolus, sans essayer de deviner une relation par le nom ;
 - compte séparément les demandes entrantes V6, les prospects déjà reliés à ces demandes, les documents actifs et la corbeille ;
-- accepte plusieurs fichiers JSON distincts : sauvegarde V1, payload métier V2, export de documents V4 et sauvegarde des demandes V6 ;
+- accepte le fichier complet portable, ou plusieurs fichiers JSON distincts : sauvegarde V1, payload métier V2, export de documents V4 et sauvegarde des demandes V6 ;
 - affiche les sources reconnues, les quantités, les doublons techniques et les anomalies à examiner.
 
 Pour IndexedDB, le lecteur vérifie d'abord que le navigateur permet d'énumérer les bases existantes. Il ouvre ensuite uniquement la base documentaire déjà présente et utilise exclusivement des transactions `readonly`. Si l'énumération sûre n'est pas disponible, il n'ouvre pas une base inconnue et demande d'utiliser l'export documentaire V4.
 
-**Limites actuelles :** cette étape est un inventaire et un diagnostic, pas encore un convertisseur complet. Elle ne sauvegarde pas automatiquement tous les stockages dans un fichier unique, ne crée aucune ligne dans D1, ne téléverse aucun document, ne fait pas encore l'arbitrage manuel des collisions et ne lance aucun import. Les contenus binaires des documents ne sont jamais décodés ou envoyés pendant l'aperçu. Les fichiers sélectionnés sont lus uniquement dans le navigateur.
+**Limites actuelles :** cette étape est un inventaire et un diagnostic, pas encore un convertisseur complet. Elle ne sauvegarde pas automatiquement tous les stockages dans un fichier unique, ne crée aucune ligne dans D1, ne téléverse aucun document, ne fait pas encore l'arbitrage manuel des collisions et ne lance aucun import. Les contenus binaires des documents ne sont jamais téléversés pendant l'aperçu ; seul le manifeste et les tailles sont lus pour établir les quantités. Les fichiers sélectionnés sont lus uniquement dans le navigateur.
 
 Les tests `tests/migration-v1-v6.test.cjs` et le test navigateur vérifient la détection des sources, les dédoublonnages par identifiant, les références orphelines, les documents, les formats invalides et la conservation des valeurs localStorage après analyse.
 
