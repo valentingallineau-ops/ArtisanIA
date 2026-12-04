@@ -116,7 +116,16 @@
         return;
       }
       if (seen.has(id)) {
-        issues.push({ level: "info", source: sourceKey, collection: type, message: "Copie ignorée pour l'identifiant " + id + " ; source canonique : " + seen.get(id) + "." });
+        const canonicalSource = seen.get(id);
+        const sameSourceCollision = canonicalSource === sourceKey;
+        issues.push({
+          level: sameSourceCollision ? "warning" : "info",
+          source: sourceKey,
+          collection: type,
+          message: sameSourceCollision
+            ? "Identifiant historique répété dans la même source : " + id + ". Une occurrence est mise en attente."
+            : "Copie ignorée pour l'identifiant " + id + " ; source canonique : " + canonicalSource + "."
+        });
         return;
       }
       seen.set(id, sourceKey);
@@ -205,6 +214,8 @@
     const jobIds = new Set(jobEntries.map(item => item.legacyId));
     const taskIds = new Set(taskEntries.map(item => item.legacyId));
     const supplierIds = new Set(supplierEntries.map(item => item.legacyId));
+    const materialIds = new Set(materialEntries.map(item => item.legacyId));
+    const priceIds = new Set(priceEntries.map(item => item.legacyId));
     const invoiceIds = new Set(invoiceEntries.map(item => item.legacyId));
     const expenseIds = new Set(expenseEntries.map(item => item.legacyId));
     const purchaseListIds = new Set(purchaseListEntries.map(item => item.legacyId));
@@ -354,7 +365,7 @@
           source_key: entry.sourceKey, parent_legacy_id: entry.legacyId,
           category: nullable(line.cat), designation: str(line.designation),
           quantity: Number.isFinite(quantity) ? quantity : 1, unit: nullable(line.unite),
-          unit_price_cents: unitCents, price_legacy_id: nullable(line.prixId),
+          unit_price_cents: unitCents, price_legacy_id: relation(line.prixId, priceIds, "prixId", entry.sourceKey, "quoteLines"),
           indicative: line.indicatif ? 1 : 0, note: nullable(line.note),
           line_total_cents: Math.round((Number.isFinite(quantity) ? quantity : 1) * unitCents),
           legacy_payload_json: raw(line)
@@ -434,7 +445,7 @@
         rows.purchaseListLines.push({
           legacy_id: str(line.id) || "list-" + entry.legacyId + "-line-" + (index + 1),
           source_key: entry.sourceKey, parent_legacy_id: entry.legacyId,
-          material_legacy_id: nullable(line.materialId), title: str(line.title),
+          material_legacy_id: relation(line.materialId, materialIds, "materialId", entry.sourceKey, "purchaseListLines"), title: str(line.title),
           reference: nullable(line.reference), unit: nullable(line.unit),
           quantity: Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0,
           unit_price_cents: eurosToCents(line.unitPrice), supplier_label: nullable(line.supplier),
@@ -462,7 +473,7 @@
         rows.purchaseOrderLines.push({
           legacy_id: str(line.id) || "order-" + entry.legacyId + "-line-" + (index + 1),
           source_key: entry.sourceKey, parent_legacy_id: entry.legacyId,
-          material_legacy_id: nullable(line.materialId), title: str(line.title),
+          material_legacy_id: relation(line.materialId, materialIds, "materialId", entry.sourceKey, "purchaseOrderLines"), title: str(line.title),
           reference: nullable(line.reference), unit: nullable(line.unit),
           quantity: Number.isFinite(Number(line.quantity)) ? Number(line.quantity) : 0,
           unit_price_cents: eurosToCents(line.unitPrice) ?? 0,
@@ -510,25 +521,45 @@
       };
     }, { required: ["description", "amount_cents"] }));
 
-    requestEntries.forEach(entry => add("inboundRequests", entry, entry.sourceKey, record => ({
-      client_legacy_id: relation(record.clientId, clientIds, "clientId", entry.sourceKey, "inboundRequests"),
-      prospect_legacy_id: relation(record.prospectId, prospectIds, "prospectId", entry.sourceKey, "inboundRequests"),
+    requestEntries.forEach(entry => add("inboundRequests", entry, entry.sourceKey, record => {
+      const clientReference = relation(record.clientId, clientIds, "clientId", entry.sourceKey, "inboundRequests");
+      const prospectReference = relation(record.prospectId, prospectIds, "prospectId", entry.sourceKey, "inboundRequests");
+      let clientLegacyId = clientReference;
+      let prospectLegacyId = prospectReference;
+      if (clientLegacyId && prospectLegacyId) {
+        issues.push({
+          level: "warning", source: entry.sourceKey, collection: "inboundRequests",
+          message: "La demande " + entry.legacyId + " référence simultanément un client et un prospect. Le lien client est retenu ; les deux références restent dans les données historiques."
+        });
+        prospectLegacyId = null;
+      }
+      return {
+      client_legacy_id: clientLegacyId,
+      prospect_legacy_id: prospectLegacyId,
       source: nullable(record.source) || "manual", name: nullable(record.name), phone: nullable(record.phone),
       email: nullable(record.email), city: nullable(record.city), address: nullable(record.address),
       subject: nullable(record.subject), availability: nullable(record.availability), message: nullable(record.message),
       priority: nullable(record.priority), status: nullable(record.status) || "new",
       internal_note: nullable(record.note), acknowledgement_draft: nullable(record.reply),
       created_at: nullable(record.createdAt || record.date), updated_at: nullable(record.updatedAt || record.createdAt || record.date)
-    }), { required: ["name", "message"] }));
+      };
+    }, { required: ["name", "message"] }));
 
     const documentRows = [...list(backup.documents).map(record => ({ record, state: "active", sourceKey: "artisania.documents.v4/docs" })),
       ...list(backup.documentsTrash).map(record => ({ record, state: "trash", sourceKey: "artisania.documents.v4/trash" }))];
+    const seenDocumentIds = new Set();
     documentRows.forEach((entry, index) => {
       const record = entry.record;
       if (!object(record) || !str(record.id) || !str(record.name)) {
         issues.push({ level: "error", source: entry.sourceKey, collection: "documents", message: "Document " + (index + 1) + " invalide ou sans identifiant/nom." });
         return;
       }
+      const documentId = str(record.id);
+      if (seenDocumentIds.has(documentId)) {
+        issues.push({ level: "error", source: entry.sourceKey, collection: "documents", message: "Identifiant documentaire présent plusieurs fois dans les documents actifs et/ou la corbeille : " + documentId + ". Arbitrage requis avant import." });
+        return;
+      }
+      seenDocumentIds.add(documentId);
       const metadata = { ...record };
       delete metadata.base64;
       rows.documents.push({
@@ -546,9 +577,27 @@
         legacy_payload_json: raw(metadata)
       });
       if (typeof record.base64 === "string") {
-        documentBlobs.push({ legacy_id: str(record.id), source_key: entry.sourceKey, base64: record.base64, size_bytes: Math.max(0, Number(record.size) || 0), sha256: nullable(record.sha) });
+        const encoded = record.base64.replace(/\\s+/g, "");
+        const validBase64 = encoded.length % 4 === 0 &&
+          /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded);
+        if (!validBase64) {
+          issues.push({ level: "error", source: entry.sourceKey, collection: "documents", message: "Encodage base64 invalide pour le document " + documentId + "." });
+          return;
+        }
+        const decodedBytes = encoded.length
+          ? (encoded.length / 4) * 3 - (encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0)
+          : 0;
+        if (decodedBytes > 25 * 1024 * 1024) {
+          issues.push({ level: "error", source: entry.sourceKey, collection: "documents", message: "Le fichier " + documentId + " dépasse la limite historique de 25 Mo." });
+          return;
+        }
+        const declaredBytes = Number(record.size);
+        if (Number.isFinite(declaredBytes) && declaredBytes >= 0 && declaredBytes !== decodedBytes) {
+          issues.push({ level: "warning", source: entry.sourceKey, collection: "documents", message: "La taille déclarée (" + declaredBytes + " octets) ne correspond pas à la taille encodée (" + decodedBytes + " octets) pour le document " + documentId + "." });
+        }
+        documentBlobs.push({ legacy_id: documentId, source_key: entry.sourceKey, base64: encoded, size_bytes: decodedBytes, sha256: nullable(record.sha) });
       } else {
-        issues.push({ level: "warning", source: entry.sourceKey, collection: "documents", message: "Fichier binaire absent pour le document " + str(record.id) + " ; seules les métadonnées sont disponibles." });
+        issues.push({ level: "warning", source: entry.sourceKey, collection: "documents", message: "Fichier binaire absent pour le document " + documentId + " ; seules les métadonnées sont disponibles." });
       }
     });
 
