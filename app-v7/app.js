@@ -293,6 +293,140 @@
   }
 
 
+  async function buildMigrationPlan(files = []) {
+    const normalizer = window.ArtisanIAMigrationNormalizerV7;
+    if (!normalizer) return null;
+    const localStorageData = {};
+    for (const key of Object.values(normalizer.KEY)) {
+      try {
+        const value = window.localStorage.getItem(key);
+        if (value != null) localStorageData[key] = value;
+      } catch (_) {}
+    }
+
+    let fullBackup = null;
+    let documents = [];
+    let documentsTrash = [];
+    let documentsIncluded = false;
+    for (const file of files) {
+      if (!file || typeof file.text !== "function" || Number(file.size || 0) > 125 * 1024 * 1024) continue;
+      try {
+        const payload = JSON.parse(await file.text());
+        if (payload && payload.format === "artisania-v1-v6-full-backup" && payload.version === 1) {
+          fullBackup = payload;
+          continue;
+        }
+        if (payload && payload.v === 1 && Array.isArray(payload.quotes) && Array.isArray(payload.prices) && !localStorageData[normalizer.KEY.v1]) {
+          localStorageData[normalizer.KEY.v1] = JSON.stringify(payload);
+        } else if (payload && payload.version === 2 && Array.isArray(payload.clients) && !localStorageData[normalizer.KEY.business]) {
+          localStorageData[normalizer.KEY.business] = JSON.stringify(payload);
+        } else if (payload && payload.version === 1 && Array.isArray(payload.requests) && !localStorageData[normalizer.KEY.contact]) {
+          localStorageData[normalizer.KEY.contact] = JSON.stringify(payload);
+        } else if (payload && payload.format === "artisania-documents-v4" && payload.version === 1 && Array.isArray(payload.documents)) {
+          documents = payload.documents;
+          documentsIncluded = true;
+        }
+      } catch (_) {}
+    }
+
+    let backup;
+    if (fullBackup) {
+      const mergedStorage = { ...(fullBackup.localStorage || {}) };
+      Object.entries(localStorageData).forEach(([key, value]) => { mergedStorage[key] = value; });
+      backup = {
+        ...fullBackup,
+        localStorage: mergedStorage,
+        documents: Array.isArray(fullBackup.documents) ? fullBackup.documents : [],
+        documentsTrash: Array.isArray(fullBackup.documentsTrash) ? fullBackup.documentsTrash : []
+      };
+    } else {
+      backup = {
+        format: "artisania-v1-v6-full-backup",
+        version: 1,
+        localStorage: localStorageData,
+        documents,
+        documentsTrash,
+        manifest: { documentsStatus: documentsIncluded ? "included" : "not_inspected" }
+      };
+    }
+
+    if (!Object.keys(backup.localStorage || {}).length && !backup.documents.length && !backup.documentsTrash.length) return null;
+    return normalizer.createPlan(backup);
+  }
+
+  function renderMigrationNormalization(plan, report) {
+    const container = $("#migration-normalization");
+    if (!container) return;
+    container.replaceChildren();
+    if (!plan) return;
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Conversion préparatoire des données";
+    container.appendChild(heading);
+
+    const status = document.createElement("p");
+    status.id = "migration-normalization-status";
+    status.textContent = plan.errorCount
+      ? plan.errorCount + " erreur(s) bloquante(s) — données à corriger avant tout import."
+      : "Aucune erreur bloquante détectée par le convertisseur. Vérification humaine encore nécessaire.";
+    container.appendChild(status);
+
+    const summary = document.createElement("p");
+    summary.textContent = Object.values(plan.stats).reduce((sum, value) => sum + (Number(value) || 0), 0) +
+      " élément(s) préparé(s) · " + plan.errorCount + " erreur(s) · " + plan.warningCount +
+      " avertissement(s) · " + (plan.stats.excludedExamples || 0) + " devis d'exemple exclus.";
+    container.appendChild(summary);
+
+    const labels = {
+      priceItems: "Tarifs", clients: "Clients", prospects: "Prospects", jobs: "Chantiers",
+      tasks: "Tâches", taskActions: "Actions de tâches", calendarEvents: "Événements",
+      notes: "Notes", quotes: "Devis", quoteLines: "Lignes de devis", invoices: "Factures",
+      invoicePayments: "Paiements", expenses: "Dépenses", suppliers: "Fournisseurs",
+      materials: "Matériaux", purchaseLists: "Listes d'achat", purchaseListLines: "Lignes de listes",
+      purchaseOrders: "Commandes", purchaseOrderLines: "Lignes de commandes",
+      communications: "Communications", communicationTemplates: "Modèles",
+      bankTransactions: "Transactions bancaires", inboundRequests: "Demandes entrantes",
+      documents: "Documents", brainEntities: "Éléments de mémoire", brainLinks: "Liens de mémoire"
+    };
+    const list = document.createElement("ul");
+    Object.entries(labels).forEach(([key, label]) => {
+      const count = Number(plan.stats[key]) || 0;
+      if (!count) return;
+      const item = document.createElement("li");
+      item.textContent = label + " : " + count;
+      list.appendChild(item);
+    });
+    container.appendChild(list);
+
+    const extra = document.createElement("p");
+    extra.textContent = "Entreprise : " + (plan.stats.companySettings || 0) +
+      " · Paramètres de l'agent : " + (plan.stats.agentSettings || 0) +
+      " · Fichiers documentaires présents : " + (plan.stats.documentBlobs || 0) +
+      ". Aucun identifiant cloud n'est créé et aucune donnée n'est transférée.";
+    container.appendChild(extra);
+
+    const localDocsMissing = report &&
+      ((Number(report.counts.documents) || 0) > (Number(plan.stats.documents) || 0) ||
+       (Number(report.counts.documentsTrash) || 0) > (Number(plan.stats.documentsTrash) || 0));
+    if (localDocsMissing) {
+      const note = document.createElement("p");
+      note.textContent = "Des documents IndexedDB sont détectés mais ne figurent pas dans ce plan. Utilisez l'export complet V1–V6 pour inclure leurs fichiers originaux et la corbeille.";
+      container.appendChild(note);
+    }
+
+    if (plan.issues.length) {
+      const issueList = document.createElement("ul");
+      plan.issues.forEach(issue => {
+        const item = document.createElement("li");
+        item.textContent = "[" + issue.level.toUpperCase() + "] " +
+          (issue.source || "Source") + (issue.collection ? " · " + issue.collection : "") +
+          " — " + issue.message;
+        issueList.appendChild(item);
+      });
+      container.appendChild(issueList);
+    }
+  }
+
   async function runMigrationScan(files = []) {
     const message = $("#migration-message");
     const summary = $("#migration-summary");
@@ -381,7 +515,9 @@
         testNote.textContent = "La clé temporaire artisania.test est présente ; elle est exclue de la migration.";
         diagnostics.appendChild(testNote);
       }
-      showMessage(message, "Analyse terminée en lecture seule. Aucune donnée n'a été envoyée ni modifiée.", true);
+      const plan = await buildMigrationPlan(files);
+      renderMigrationNormalization(plan, report);
+      showMessage(message, "Analyse et conversion préparatoire terminées en lecture seule. Aucun transfert n'a été effectué.", true);
     } catch (error) {
       showMessage(message, error.message || "Impossible d'analyser les sources locales.");
     }
