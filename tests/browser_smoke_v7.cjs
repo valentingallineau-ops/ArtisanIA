@@ -131,7 +131,7 @@ const { chromium } = require("playwright");
         invoices: [{ id: "invoice-a" }], expenses: [{ id: "expense-a" }],
         communications: [{ id: "communication-a" }], communicationTemplates: [],
         bankTransactions: [], purchaseLists: [{ id: "list-a" }, { id: "list-b" }],
-        purchaseOrders: []
+        purchaseOrders: [{ id: "order-a" }]
       })
     };
     await page.evaluate(sources => {
