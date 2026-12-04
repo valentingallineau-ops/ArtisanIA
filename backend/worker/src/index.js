@@ -1,6 +1,7 @@
 import { createAuth } from "./auth.js";
 import { handlePublicWidget, listWidgetInstallations, createWidgetInstallation, updateWidgetInstallation } from "./widget.js";
 import { handlePlatformRequest } from "./platform.js";
+import { handleMigrationRequest } from "./migration.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1140,6 +1141,19 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
+            const migrationMatch = url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/import-jobs(?:\\/([^/]+))?(?:\\/(confirm|cancel))?$/);
+            if (migrationMatch) {
+              try {
+                const tenantId = decodeURIComponent(migrationMatch[1]);
+                const jobId = migrationMatch[2] ? decodeURIComponent(migrationMatch[2]) : null;
+                response = await handleMigrationRequest(
+                  request, tenantId, jobId, migrationMatch[3] || null,
+                  session.user, env, getTenantMembership
+                );
+              } catch {
+                response = json({ error: "not_found" }, 404);
+              }
+            } else {
             const match = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)(?:\/(clients|prospects|jobs|tasks|suppliers|invoices|expenses|inbound-requests|communications|calendar-events|widget-installations)(?:\/([^/]+(?:\/convert)?))?)?$/);
             if (!match) {
               response = json({ error: "not_found" }, 404);
@@ -1226,6 +1240,7 @@ export default {
               }
             }
           }
+            }
         } catch {
           response = json({ error: "internal_error" }, 500);
         }
