@@ -279,6 +279,60 @@ try {
   assert.equal(detailsA.status, 200);
   assert.equal((await detailsA.json()).tenant.id, tenantA.id);
 
+  console.log("auth-test: testing tenant-scoped migration preview lifecycle");
+  const migrationManifest = {
+    plan_digest: "a".repeat(64),
+    ready_for_import: true,
+    requires_review: false,
+    source_count: 1,
+    document_count: 0,
+    document_blob_count: 0,
+    error_count: 0,
+    warning_count: 0,
+    source_conflict_count: 0,
+    excluded_examples_count: 0,
+    collection_counts: { clients: 1, prospects: 0, jobs: 0 }
+  };
+  const migrationPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest: migrationManifest })
+  });
+  assert.equal(migrationPreviewResponse.status, 201, `Migration preview should succeed: ${await migrationPreviewResponse.clone().text()}`);
+  const migrationPreview = (await migrationPreviewResponse.json()).importJob;
+  assert.equal(migrationPreview.status, "preview");
+  assert.equal(migrationPreview.manifest.plan_digest, migrationManifest.plan_digest);
+
+  const migrationJobsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, { headers: { Cookie: cookieA } });
+  assert.equal(migrationJobsA.status, 200);
+  assert.deepEqual((await migrationJobsA.json()).importJobs.map(item => item.id), [migrationPreview.id]);
+  const migrationDetailA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}`, { headers: { Cookie: cookieA } });
+  assert.equal(migrationDetailA.status, 200);
+  assert.equal((await migrationDetailA.json()).importJob.manifest.plan_digest, migrationManifest.plan_digest);
+  const migrationCrossTenant = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}`, { headers: { Cookie: cookieB } });
+  assert.equal(migrationCrossTenant.status, 404, "Another tenant must not read migration previews.");
+
+  executeLocalSql("INSERT INTO memberships(tenant_id,user_id,role,status,created_at,updated_at) VALUES ('" +
+    tenantA.id + "','" + profileB.user.id + "','member','active','" + nowForRole + "','" + nowForRole + "')");
+  const migrationMemberDenied = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, { headers: { Cookie: cookieB } });
+  assert.equal(migrationMemberDenied.status, 403, "Only tenant owners and admins may manage migrations.");
+  executeLocalSql("DELETE FROM memberships WHERE tenant_id='" + tenantA.id + "' AND user_id='" + profileB.user.id + "'");
+
+  const migrationCancel = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}/cancel`, {
+    method: "POST",
+    headers: { Cookie: cookieA }
+  });
+  assert.equal(migrationCancel.status, 200);
+  assert.equal((await migrationCancel.json()).importJob.status, "cancelled");
+  const migrationAfterCancel = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}`, { headers: { Cookie: cookieA } });
+  assert.equal((await migrationAfterCancel.json()).importJob.status, "cancelled");
+  const invalidMigrationPreview = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "unknown", source_version: "1", manifest: migrationManifest })
+  });
+  assert.equal(invalidMigrationPreview.status, 400);
+
   console.log("auth-test: testing tenant-scoped client endpoints");
   const createdClient = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
     method: "POST",
