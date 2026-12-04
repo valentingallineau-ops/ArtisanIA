@@ -131,3 +131,17 @@ Le convertisseur pur `app-v7/migration-normalizer-v1-v6.js` est maintenant ajout
 Le convertisseur n'attribue aucun identifiant cible, n'envoie rien à l'API et ne modifie aucune donnée. Une erreur sur un champ requis bloque le plan ; les avertissements imposent une vérification. Les tests couvrent les conversions monétaires, les relations, les sous-éléments, les doublons V2/V5, les paramètres de l'agent et les liens de mémoire.
 
 La suite devra construire la table de correspondance des identifiants, puis le protocole d'import idempotent avec lots, reprise, contrôle des relations, sauvegarde de la cible et consentement explicite.
+
+## 13. Renforcement des contrôles avant transfert — 4 décembre 2026
+
+Le convertisseur contrôle maintenant aussi les contraintes relationnelles qui ne sont pas visibles dans les seules listes principales :
+
+- Les lignes de devis vérifient leurs références au catalogue de tarifs.
+- Les lignes de listes et de commandes d'achat vérifient leurs références aux matériaux.
+- Les communications et demandes entrantes ne peuvent conserver qu'un seul lien actif entre client et prospect, conformément aux contraintes SQL. En cas d'ambiguïté, le lien client est privilégié et l'autre référence reste dans le JSON historique avec un avertissement.
+- Une référence vers un élément absent est conservée dans le payload historique, mais le lien métier normalisé devient null. Il n'est jamais transformé en clé étrangère fictive.
+- Un identifiant répété dans une même collection déclenche un avertissement et impose une revue. Une copie provenant d'une source secondaire est dédupliquée selon la priorité V2 puis V5.
+- Les identifiants documentaires présents à la fois dans les documents actifs et la corbeille bloquent le plan jusqu'à arbitrage.
+- Les chaînes base64 sont validées, leur taille binaire réelle est calculée, la limite historique de 25 Mo par fichier est appliquée et les écarts avec la taille déclarée sont signalés.
+
+Les avertissements ne sont pas assimilés à des erreurs techniques, mais imposent une revue humaine. Les erreurs bloquent le plan. Les fichiers sources et leurs payloads historiques restent inchangés. Ces contrôles ne constituent toujours pas un transfert : aucun identifiant cloud n'est créé et aucune donnée n'est envoyée à l'API.
