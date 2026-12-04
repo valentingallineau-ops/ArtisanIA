@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS import_job_batches (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, import_job_id, batch_number),
+  UNIQUE (tenant_id, import_job_id, id),
   FOREIGN KEY (tenant_id, import_job_id)
     REFERENCES import_jobs(tenant_id, id) ON DELETE RESTRICT,
   CHECK (processed_records <= total_records),
@@ -50,8 +51,8 @@ CREATE TABLE IF NOT EXISTS import_job_records (
   PRIMARY KEY (tenant_id, import_job_id, source_key, source_type, source_id),
   FOREIGN KEY (tenant_id, import_job_id)
     REFERENCES import_jobs(tenant_id, id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id, batch_id)
-    REFERENCES import_job_batches(tenant_id, id) ON DELETE RESTRICT
+  FOREIGN KEY (tenant_id, import_job_id, batch_id)
+    REFERENCES import_job_batches(tenant_id, import_job_id, id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS idx_import_records_job_status
