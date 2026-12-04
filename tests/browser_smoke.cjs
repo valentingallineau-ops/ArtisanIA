@@ -286,6 +286,12 @@ const { chromium } = require('playwright');
     const fullBackupPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await fullBackupPage.goto('http://127.0.0.1:4173/#entreprise', { waitUntil: 'domcontentloaded' });
     await fullBackupPage.locator('[data-act="export-full-v1-v6"]').waitFor();
+    await fullBackupPage.evaluate(() => localStorage.setItem('artisania.business.v2', JSON.stringify({
+      version: 2, clients: [{ id: 'portable-client', name: 'Client de sauvegarde' }],
+      prospects: [], jobs: [], tasks: [], suppliers: [], materials: [], events: [], notes: [],
+      invoices: [], expenses: [], communications: [], communicationTemplates: [],
+      bankTransactions: [], purchaseLists: [], purchaseOrders: []
+    })));
     const beforeFullBackup = await fullBackupPage.evaluate(() => ({
       v1: localStorage.getItem('artisania.v1'),
       v2: localStorage.getItem('artisania.business.v2'),
