@@ -485,13 +485,16 @@
 
     communicationEntries.forEach(entry => add("communications", entry, entry.sourceKey, record => {
       const personId = nullable(record.personId);
-      const isClient = personId && clientIds.has(personId);
-      const isProspect = personId && prospectIds.has(personId);
+      const isClient = Boolean(personId && clientIds.has(personId));
+      const isProspect = Boolean(personId && prospectIds.has(personId));
       if (personId && !isClient && !isProspect) {
         issues.push({ level: "warning", source: entry.sourceKey, collection: "communications", message: "Contact " + personId + " non résolu pour l'échange " + entry.legacyId + "." });
       }
+      if (isClient && isProspect) {
+        issues.push({ level: "warning", source: entry.sourceKey, collection: "communications", message: "Le contact " + personId + " existe comme client et prospect. Le lien client est retenu pour respecter l'unicité de la relation." });
+      }
       return {
-        client_legacy_id: isClient ? personId : null, prospect_legacy_id: isProspect ? personId : null,
+        client_legacy_id: isClient ? personId : null, prospect_legacy_id: isProspect && !isClient ? personId : null,
         contact_name_snapshot: nullable(record.personName), communication_type: nullable(record.type),
         communication_date: normalizeDate(record.date, entry.sourceKey, "date", issues),
         subject: nullable(record.subject), body: nullable(record.body),
@@ -595,6 +598,7 @@
         if (Number.isFinite(declaredBytes) && declaredBytes >= 0 && declaredBytes !== decodedBytes) {
           issues.push({ level: "warning", source: entry.sourceKey, collection: "documents", message: "La taille déclarée (" + declaredBytes + " octets) ne correspond pas à la taille encodée (" + decodedBytes + " octets) pour le document " + documentId + "." });
         }
+        rows.documents[rows.documents.length - 1].size_bytes = decodedBytes;
         documentBlobs.push({ legacy_id: documentId, source_key: entry.sourceKey, base64: encoded, size_bytes: decodedBytes, sha256: nullable(record.sha) });
       } else {
         issues.push({ level: "warning", source: entry.sourceKey, collection: "documents", message: "Fichier binaire absent pour le document " + documentId + " ; seules les métadonnées sont disponibles." });
