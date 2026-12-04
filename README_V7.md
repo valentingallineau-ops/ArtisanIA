@@ -103,4 +103,5 @@ La migration V1–V6 doit rester progressive : aperçu, sauvegarde, confirmation
 - Analyseur isolé dans `app-v7/migration-v1-v6.js`, sans accès réseau et sans écriture dans les stockages locaux.
 - Convertisseur pur `app-v7/migration-normalizer-v1-v6.js` : transforme les sources historiques en plan V7, garde les identifiants historiques et le payload original, convertit les montants en centimes et les dates, et prépare les relations sans créer d'identifiants cloud.
 - L'écran V7 affiche le nombre d'enregistrements convertis, les erreurs, les références non résolues et les éléments de démonstration exclus.
-- Tests dédiés : `npm run migration:test` et `node --test tests/migration-normalizer-v1-v6.test.cjs`.
+- Schéma D1 de reprise d'import : lots ordonnés, suivi par enregistrement, tentatives, erreurs JSON et correspondance source/cible unique par tenant.
+- Tests dédiés : `npm run migration:test` et `node --test tests/migration-normalizer-v1-v6.test.cjs`, plus tests d'isolation D1.
