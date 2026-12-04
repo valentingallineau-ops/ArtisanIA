@@ -577,7 +577,7 @@
         legacy_payload_json: raw(metadata)
       });
       if (typeof record.base64 === "string") {
-        const encoded = record.base64.replace(/\\s+/g, "");
+        const encoded = record.base64.replace(/\s+/g, "");
         const validBase64 = encoded.length % 4 === 0 &&
           /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded);
         if (!validBase64) {
