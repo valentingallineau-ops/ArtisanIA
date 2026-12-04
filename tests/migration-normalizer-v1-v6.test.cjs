@@ -104,6 +104,7 @@ test("converts a complete V1-V6 backup into normalized V7 records without target
   assert.equal(plan.collections.bankTransactions[1].linked_expense_legacy_id, "expense-1");
   assert.equal(plan.collections.inboundRequests[0].client_legacy_id, "client-1");
   assert.equal(plan.collections.documents.length, 2);
+  assert.equal(plan.collections.documents[0].size_bytes, 5);
   assert.equal(plan.collections.documents[1].state, "trash");
   assert.equal(plan.documentBlobs.length, 2);
   assert.equal(plan.collections.brainEntities.length, 2);
@@ -230,4 +231,26 @@ test("blocks duplicate source IDs and invalid or duplicated document binaries", 
   assert.ok(plan.issues.some(issue => issue.level === "error" && issue.message.includes("Encodage base64 invalide")));
   assert.equal(plan.collections.documents.length, 2);
   assert.equal(plan.documentBlobs.length, 1);
+});
+
+test("resolves ambiguous communication links without violating tenant relation constraints", async () => {
+  const N = await NormalizerPromise;
+  const source = backupWith({
+    "artisania.business.v2": {
+      version: 2,
+      clients: [{ id: "shared-id", name: "Client" }],
+      prospects: [{ id: "shared-id", name: "Prospect" }],
+      jobs: [], tasks: [], suppliers: [], materials: [], events: [], notes: [],
+      invoices: [], expenses: [], communicationTemplates: [], bankTransactions: [],
+      purchaseLists: [], purchaseOrders: [],
+      communications: [{ id: "communication-1", personId: "shared-id", personName: "Contact", type: "Email" }]
+    }
+  });
+  const plan = N.createPlan(source);
+  const communication = plan.collections.communications[0];
+  assert.equal(communication.client_legacy_id, "shared-id");
+  assert.equal(communication.prospect_legacy_id, null);
+  assert.ok(plan.issues.some(issue => issue.level === "warning" && issue.message.includes("existe comme client et prospect")));
+  assert.equal(plan.readyForImport, true);
+  assert.equal(plan.requiresReview, true);
 });
