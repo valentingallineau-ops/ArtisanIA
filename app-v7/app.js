@@ -304,6 +304,17 @@
       } catch (_) {}
     }
 
+    const sourceConflicts = [];
+    const noteConflict = (key, source) => {
+      if (!sourceConflicts.some(item => item.key === key && item.source === source)) {
+        sourceConflicts.push({ key, source });
+      }
+    };
+    const registerFileSource = (key, rawValue, source) => {
+      if (localStorageData[key] == null) localStorageData[key] = rawValue;
+      else if (localStorageData[key] !== rawValue) noteConflict(key, source);
+    };
+
     let fullBackup = null;
     let documents = [];
     let documentsTrash = [];
@@ -312,19 +323,28 @@
       if (!file || typeof file.text !== "function" || Number(file.size || 0) > 125 * 1024 * 1024) continue;
       try {
         const payload = JSON.parse(await file.text());
+        const sourceName = file.name || "Fichier sélectionné";
         if (payload && payload.format === "artisania-v1-v6-full-backup" && payload.version === 1) {
-          fullBackup = payload;
+          if (fullBackup && JSON.stringify(fullBackup.localStorage || {}) !== JSON.stringify(payload.localStorage || {})) {
+            noteConflict("plusieurs sauvegardes complètes", sourceName);
+          } else {
+            fullBackup = payload;
+          }
           continue;
         }
-        if (payload && payload.v === 1 && Array.isArray(payload.quotes) && Array.isArray(payload.prices) && !localStorageData[normalizer.KEY.v1]) {
-          localStorageData[normalizer.KEY.v1] = JSON.stringify(payload);
-        } else if (payload && payload.version === 2 && Array.isArray(payload.clients) && !localStorageData[normalizer.KEY.business]) {
-          localStorageData[normalizer.KEY.business] = JSON.stringify(payload);
-        } else if (payload && payload.version === 1 && Array.isArray(payload.requests) && !localStorageData[normalizer.KEY.contact]) {
-          localStorageData[normalizer.KEY.contact] = JSON.stringify(payload);
+        if (payload && payload.v === 1 && Array.isArray(payload.quotes) && Array.isArray(payload.prices)) {
+          registerFileSource(normalizer.KEY.v1, JSON.stringify(payload), sourceName);
+        } else if (payload && payload.version === 2 && Array.isArray(payload.clients)) {
+          registerFileSource(normalizer.KEY.business, JSON.stringify(payload), sourceName);
+        } else if (payload && payload.version === 1 && Array.isArray(payload.requests)) {
+          registerFileSource(normalizer.KEY.contact, JSON.stringify(payload), sourceName);
         } else if (payload && payload.format === "artisania-documents-v4" && payload.version === 1 && Array.isArray(payload.documents)) {
-          documents = payload.documents;
-          documentsIncluded = true;
+          if (documentsIncluded && JSON.stringify(documents) !== JSON.stringify(payload.documents)) {
+            noteConflict("documents V4", sourceName);
+          } else {
+            documents = payload.documents;
+            documentsIncluded = true;
+          }
         }
       } catch (_) {}
     }
@@ -332,7 +352,12 @@
     let backup;
     if (fullBackup) {
       const mergedStorage = { ...(fullBackup.localStorage || {}) };
-      Object.entries(localStorageData).forEach(([key, value]) => { mergedStorage[key] = value; });
+      Object.entries(localStorageData).forEach(([key, value]) => {
+        if (typeof mergedStorage[key] === "string" && mergedStorage[key] !== value) {
+          noteConflict(key, "Sauvegarde complète V1–V6");
+        }
+        mergedStorage[key] = value;
+      });
       backup = {
         ...fullBackup,
         localStorage: mergedStorage,
@@ -351,7 +376,22 @@
     }
 
     if (!Object.keys(backup.localStorage || {}).length && !backup.documents.length && !backup.documentsTrash.length) return null;
-    return normalizer.createPlan(backup);
+    const plan = normalizer.createPlan(backup);
+    if (sourceConflicts.length) {
+      sourceConflicts.forEach(conflict => {
+        plan.issues.push({
+          level: "warning",
+          source: conflict.source,
+          collection: conflict.key,
+          message: "Plusieurs sources contiennent des données différentes pour cette collection. Le stockage local de cet appareil est prioritaire dans cet aperçu ; arbitrage obligatoire avant tout transfert."
+        });
+      });
+      plan.warningCount += sourceConflicts.length;
+      plan.requiresReview = true;
+      plan.readyForImport = false;
+      plan.sourceConflicts = sourceConflicts;
+    }
+    return plan;
   }
 
   function renderMigrationNormalization(plan, report) {
@@ -368,7 +408,11 @@
     status.id = "migration-normalization-status";
     status.textContent = plan.errorCount
       ? plan.errorCount + " erreur(s) bloquante(s) — données à corriger avant tout import."
-      : "Aucune erreur bloquante détectée par le convertisseur. Vérification humaine encore nécessaire.";
+      : plan.sourceConflicts?.length
+        ? "Conflit(s) entre sources détecté(s) — arbitrage obligatoire avant tout transfert."
+        : plan.requiresReview
+          ? "Aucune erreur bloquante, mais des avertissements nécessitent une revue avant transfert."
+          : "Aucune erreur bloquante détectée par le convertisseur. Vérification humaine encore nécessaire.";
     container.appendChild(status);
 
     const summary = document.createElement("p");
