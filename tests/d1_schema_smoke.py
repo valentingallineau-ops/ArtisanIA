@@ -49,8 +49,16 @@ def main():
         ("tenant-a", "import-a", "artisania-v1-v6-full-backup", "1", "preview", "{}", now, now),
     )
     db.execute(
+        "INSERT INTO import_jobs(tenant_id,id,source_format,source_version,status,manifest_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        ("tenant-a", "import-b", "artisania-v1-v6-full-backup", "1", "preview", "{}", now, now),
+    )
+    db.execute(
         "INSERT INTO import_job_batches(tenant_id,id,import_job_id,batch_number,collection,status,total_records,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
         ("tenant-a", "batch-a", "import-a", 1, "clients", "pending", 1, now, now),
+    )
+    db.execute(
+        "INSERT INTO import_job_batches(tenant_id,id,import_job_id,batch_number,collection,status,total_records,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("tenant-a", "batch-b", "import-b", 1, "clients", "pending", 1, now, now),
     )
     db.execute(
         "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -65,6 +73,11 @@ def main():
         db,
         "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
         ("tenant-b", "import-a", "batch-a", "artisania.business.v2", "client", "foreign-record", "clients", now, now),
+    )
+    expect_integrity_error(
+        db,
+        "INSERT INTO import_job_records(tenant_id,import_job_id,batch_id,source_key,source_type,source_id,target_type,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        ("tenant-a", "import-a", "batch-b", "artisania.business.v2", "client", "wrong-job-batch", "clients", now, now),
     )
     expect_integrity_error(
         db,
