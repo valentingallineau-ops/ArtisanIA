@@ -8,6 +8,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
+  const MAX_BACKUP_FILE_BYTES = 125 * 1024 * 1024;
+
   const KEYS = {
     v1: "artisania.v1",
     business: "artisania.business.v2",
@@ -153,6 +155,22 @@
       issues.push({ level: "error", source: fileName, message: "Fichier non reconnu : un objet JSON était attendu." });
       return;
     }
+    if (payload.format === "artisania-v1-v6-full-backup" && payload.version === 1) {
+      const active = inspectDocumentRows(payload.documents, "documents", fileName + "/documents", issues);
+      const trash = inspectDocumentRows(payload.documentsTrash, "documentsTrash", fileName + "/documentsTrash", issues);
+      state.counts.documents = Math.max(state.counts.documents, active.count);
+      state.counts.documentsTrash = Math.max(state.counts.documentsTrash, trash.count);
+      state.documentBytes = Math.max(state.documentBytes, active.bytes + trash.bytes);
+      const sourceCount = isObject(payload.localStorage) ? Object.keys(payload.localStorage).length : 0;
+      state.sources.push({ name: fileName, kind: "Sauvegarde complète V1–V6", items: sourceCount + active.count + trash.count });
+      if (!isObject(payload.localStorage)) {
+        issues.push({ level: "error", source: fileName, message: "La sauvegarde complète ne contient pas de bloc localStorage valide." });
+      }
+      if (payload.manifest && payload.manifest.documentsStatus === "not_inspected") {
+        issues.push({ level: "warning", source: fileName, message: "La base documentaire n'avait pas pu être inspectée lors de la sauvegarde." });
+      }
+      return;
+    }
     if (payload.format === "artisania-documents-v4" && payload.version === 1 && Array.isArray(payload.documents)) {
       const docs = inspectDocumentRows(payload.documents, "documents", fileName, issues);
       state.counts.documents = Math.max(state.counts.documents, docs.count);
@@ -194,13 +212,35 @@
       documentBytes: 0, purchaseDuplicateCount: 0, communicationDuplicateCount: 0,
       bankDuplicateCount: 0, linkedAgentProspects: 0
     };
-    const readKey = key => {
-      if (!storage || typeof storage.getItem !== "function") return null;
-      try { return parseJSON(storage.getItem(key), key, issues); }
-      catch (error) {
-        issues.push({ level: "warning", source: key, message: "Lecture refusée : " + text(error && error.message || error) });
-        return null;
+    const filePayloads = [];
+    for (const file of array(opts.files)) {
+      if (!file || typeof file.text !== "function") continue;
+      if (Number(file.size || 0) > MAX_BACKUP_FILE_BYTES) {
+        issues.push({ level: "error", source: file.name || "Fichier", message: "Fichier supérieur à 125 Mo : non analysé." });
+        continue;
       }
+      try {
+        filePayloads.push({ name: file.name || "Sauvegarde JSON", payload: JSON.parse(await file.text()) });
+      } catch (_) {
+        issues.push({ level: "error", source: file.name || "Fichier", message: "JSON invalide ou impossible à lire." });
+      }
+    }
+    const fullBackup = filePayloads.find(item => isObject(item.payload) && item.payload.format === "artisania-v1-v6-full-backup");
+    const backupStorage = fullBackup && isObject(fullBackup.payload.localStorage) ? fullBackup.payload.localStorage : null;
+    const readKey = key => {
+      if (storage && typeof storage.getItem === "function") {
+        try {
+          const raw = storage.getItem(key);
+          if (raw != null) return parseJSON(raw, key, issues);
+        } catch (error) {
+          issues.push({ level: "warning", source: key, message: "Lecture refusée : " + text(error && error.message || error) });
+          return null;
+        }
+      }
+      if (backupStorage && typeof backupStorage[key] === "string") {
+        return parseJSON(backupStorage[key], "Sauvegarde complète · " + key, issues);
+      }
+      return null;
     };
 
     const v1 = readKey(KEYS.v1);
@@ -334,19 +374,7 @@
       if (docs.count || trash.count) state.sources.push({ name: KEYS.documents, kind: "Documents V4 (IndexedDB, lecture seule)", items: docs.count + trash.count });
     }
 
-    for (const file of array(opts.files)) {
-      if (!file || typeof file.text !== "function") continue;
-      if (Number(file.size || 0) > 20 * 1024 * 1024) {
-        issues.push({ level: "error", source: file.name || "Fichier", message: "Fichier supérieur à 20 Mo : non analysé." });
-        continue;
-      }
-      try {
-        const payload = JSON.parse(await file.text());
-        addFileSource(payload, file.name || "Sauvegarde JSON", state, issues);
-      } catch (_) {
-        issues.push({ level: "error", source: file.name || "Fichier", message: "JSON invalide ou impossible à lire." });
-      }
-    }
+    for (const entry of filePayloads) addFileSource(entry.payload, entry.name, state, issues);
 
     const total = Object.values(state.counts).reduce((sum, value) => sum + value, 0) + (state.companyFound ? 1 : 0);
     const errorCount = issues.filter(item => item.level === "error").length;
