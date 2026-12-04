@@ -25,7 +25,7 @@
     "invoicePayments", "expenses", "suppliers", "materials",
     "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines",
     "communications", "communicationTemplates", "bankTransactions",
-    "inboundRequests", "documents"
+    "inboundRequests", "documents", "brainEntities"
   ];
 
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -133,6 +133,7 @@
       return {
         sourceFormat: null, readyForImport: false, collections: Object.fromEntries(COLLECTIONS.map(key => [key, []])),
         companySettings: null, documentBlobs: [], excludedExamples: [], issues: [{ level: "error", source: "backup", message: "Format de sauvegarde complète V1–V6 non reconnu." }],
+        errorCount: 1, warningCount: 0, requiresReview: false, targetIdsGenerated: false, transferred: false,
         stats: Object.fromEntries(COLLECTIONS.map(key => [key, 0]))
       };
     }
