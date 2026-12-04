@@ -130,6 +130,43 @@ test("recognizes separate V1 and V4 JSON backups without decoding or uploading d
   assert.equal(storage.calls.writes, 0);
 });
 
+test("reads a complete V1-V6 backup file as a portable source snapshot", async () => {
+  const Migration = await MigrationPromise;
+  const storage = storageWith({});
+  const business = {
+    version: 2,
+    clients: [{ id: "portable-client", name: "Client sauvegardé" }],
+    prospects: [], jobs: [], tasks: [], suppliers: [], materials: [], events: [], notes: [],
+    invoices: [], expenses: [], communications: [], communicationTemplates: [],
+    bankTransactions: [], purchaseLists: [], purchaseOrders: []
+  };
+  const fullBackup = {
+    format: "artisania-v1-v6-full-backup",
+    version: 1,
+    localStorage: {
+      [Migration.KEYS.business]: JSON.stringify(business),
+      [Migration.KEYS.v1]: JSON.stringify({ v: 1, company: { nom: "Atelier portable" }, prices: [], quotes: [] })
+    },
+    documents: [{ id: "active-doc", name: "facture.pdf", size: 2048, base64: "AA==" }],
+    documentsTrash: [{ id: "trash-doc", name: "archive.pdf", size: 512, base64: "AA==", deletedAt: "2026-12-01" }],
+    manifest: { documentsStatus: "included" }
+  };
+  const file = {
+    name: "ArtisanIA-sauvegarde-complete-V1-V6.json",
+    size: 5000,
+    async text() { return JSON.stringify(fullBackup); }
+  };
+  const report = await Migration.scan({ storage, indexedDB: null, files: [file] });
+  assert.equal(report.counts.clients, 1);
+  assert.equal(report.counts.documents, 1);
+  assert.equal(report.counts.documentsTrash, 1);
+  assert.equal(report.companyFound, true);
+  assert.equal(report.documentBytes, 2560);
+  assert.ok(report.sources.some(source => source.kind === "Sauvegarde complète V1–V6"));
+  assert.equal(report.transferred, false);
+  assert.equal(storage.calls.writes, 0);
+});
+
 test("reports corrupt JSON and unknown versions without overwriting the source", async () => {
   const Migration = await MigrationPromise;
   const storage = storageWith({
