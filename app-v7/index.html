@@ -7,6 +7,7 @@
   <title>ArtisanIA — Espace professionnel</title>
   <link rel="stylesheet" href="./styles.css">
   <script src="./migration-v1-v6.js" defer></script>
+  <script src="./migration-normalizer-v1-v6.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -153,6 +154,7 @@
                   <tfoot><tr><th>Paramètres entreprise</th><td id="migration-count-company">0</td></tr></tfoot>
                 </table>
               </div>
+              <div id="migration-normalization" class="migration-normalization" aria-live="polite"></div>
               <div id="migration-diagnostics" class="migration-diagnostics" aria-live="polite"></div>
             </div>
             <div class="migration-safety"><strong>Aucun transfert n'est lancé.</strong><span>L'analyse ne modifie ni localStorage ni IndexedDB et n'envoie aucune donnée à l'API. Les fichiers documentaires sont seulement comptés ; leurs contenus ne sont pas téléversés. L'import nécessitera ensuite une sauvegarde, une validation des relations et ton accord explicite.</span></div>
