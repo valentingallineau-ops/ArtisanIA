@@ -297,22 +297,32 @@
     const normalizer = window.ArtisanIAMigrationNormalizerV7;
     if (!normalizer) return null;
     const localStorageData = {};
+    const localStorageOrigins = {};
     for (const key of Object.values(normalizer.KEY)) {
       try {
         const value = window.localStorage.getItem(key);
-        if (value != null) localStorageData[key] = value;
+        if (value != null) {
+          localStorageData[key] = value;
+          localStorageOrigins[key] = "local";
+        }
       } catch (_) {}
     }
 
     const sourceConflicts = [];
-    const noteConflict = (key, source) => {
+    const noteConflict = (key, source, prioritySource) => {
       if (!sourceConflicts.some(item => item.key === key && item.source === source)) {
-        sourceConflicts.push({ key, source });
+        sourceConflicts.push({ key, source, prioritySource });
       }
     };
     const registerFileSource = (key, rawValue, source) => {
-      if (localStorageData[key] == null) localStorageData[key] = rawValue;
-      else if (localStorageData[key] !== rawValue) noteConflict(key, source);
+      if (localStorageData[key] == null) {
+        localStorageData[key] = rawValue;
+        localStorageOrigins[key] = "file";
+      } else if (localStorageData[key] !== rawValue) {
+        noteConflict(key, source, localStorageOrigins[key] === "local"
+          ? "le stockage local de cet appareil"
+          : "le premier fichier sélectionné");
+      }
     };
 
     let fullBackup = null;
@@ -325,8 +335,20 @@
         const payload = JSON.parse(await file.text());
         const sourceName = file.name || "Fichier sélectionné";
         if (payload && payload.format === "artisania-v1-v6-full-backup" && payload.version === 1) {
-          if (fullBackup && JSON.stringify(fullBackup.localStorage || {}) !== JSON.stringify(payload.localStorage || {})) {
-            noteConflict("plusieurs sauvegardes complètes", sourceName);
+          if (fullBackup) {
+            const previousContent = {
+              localStorage: fullBackup.localStorage || {},
+              documents: fullBackup.documents || [],
+              documentsTrash: fullBackup.documentsTrash || []
+            };
+            const nextContent = {
+              localStorage: payload.localStorage || {},
+              documents: payload.documents || [],
+              documentsTrash: payload.documentsTrash || []
+            };
+            if (JSON.stringify(previousContent) !== JSON.stringify(nextContent)) {
+              noteConflict("plusieurs sauvegardes complètes", sourceName, "la première sauvegarde complète sélectionnée");
+            }
           } else {
             fullBackup = payload;
           }
@@ -354,15 +376,22 @@
       const mergedStorage = { ...(fullBackup.localStorage || {}) };
       Object.entries(localStorageData).forEach(([key, value]) => {
         if (typeof mergedStorage[key] === "string" && mergedStorage[key] !== value) {
-          noteConflict(key, "Sauvegarde complète V1–V6");
+          noteConflict(key, "Sauvegarde complète V1–V6", localStorageOrigins[key] === "local"
+            ? "le stockage local de cet appareil"
+            : "les fichiers sélectionnés précédemment");
         }
         mergedStorage[key] = value;
       });
+      const fullDocuments = Array.isArray(fullBackup.documents) ? fullBackup.documents : [];
+      const fullTrash = Array.isArray(fullBackup.documentsTrash) ? fullBackup.documentsTrash : [];
+      if (documentsIncluded && fullDocuments.length && JSON.stringify(fullDocuments) !== JSON.stringify(documents)) {
+        noteConflict("documents V4", "Export documentaire séparé", "la sauvegarde complète V1–V6");
+      }
       backup = {
         ...fullBackup,
         localStorage: mergedStorage,
-        documents: Array.isArray(fullBackup.documents) ? fullBackup.documents : [],
-        documentsTrash: Array.isArray(fullBackup.documentsTrash) ? fullBackup.documentsTrash : []
+        documents: fullDocuments.length ? fullDocuments : documents,
+        documentsTrash: fullTrash
       };
     } else {
       backup = {
@@ -383,7 +412,7 @@
           level: "warning",
           source: conflict.source,
           collection: conflict.key,
-          message: "Plusieurs sources contiennent des données différentes pour cette collection. Le stockage local de cet appareil est prioritaire dans cet aperçu ; arbitrage obligatoire avant tout transfert."
+          message: "Plusieurs sources contiennent des données différentes pour cette collection. La source prioritaire de cet aperçu est " + conflict.prioritySource + " ; l'autre source n'est pas fusionnée. Arbitrage obligatoire avant tout transfert."
         });
       });
       plan.warningCount += sourceConflicts.length;
