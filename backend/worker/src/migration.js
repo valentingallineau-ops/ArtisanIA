@@ -248,15 +248,18 @@ async function importContactBatch(request, tenantId, jobId, user, env) {
   }
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const expectedFirstStage = ["clients", "prospects"].every(key => {
-    const count = Number(manifest.collection_counts?.[key] || 0);
-    if (count === 0) return true;
-    if (key === collection) return newCollectionTotal === count;
-    return false;
-  });
+  const otherFirstStageCollection = collection === "clients" ? "prospects" : "clients";
+  const otherFirstStageExpected = Number(manifest.collection_counts?.[otherFirstStageCollection] || 0);
+  const otherFirstStageAggregate = await env.DB.prepare(
+    "SELECT COALESCE(SUM(total_records), 0) AS total FROM import_job_batches WHERE tenant_id = ? AND import_job_id = ? AND collection = ? AND status = 'completed'"
+  ).bind(tenantId, jobId, otherFirstStageCollection).first();
+  const otherFirstStageTotal = Number(otherFirstStageAggregate?.total || 0);
+  const thisFirstStageExpected = Number(manifest.collection_counts?.[collection] || 0);
+  const firstStageComplete = newCollectionTotal === thisFirstStageExpected &&
+    (otherFirstStageExpected === 0 || otherFirstStageTotal === otherFirstStageExpected);
   const otherCollectionsRemain = Object.entries(manifest.collection_counts || {}).some(([key, count]) =>
     Number(count) > 0 && !["clients", "prospects"].includes(key));
-  const nextStatus = expectedFirstStage && !otherCollectionsRemain ? "completed" : "running";
+  const nextStatus = firstStageComplete && !otherCollectionsRemain ? "completed" : "running";
   statements.push(env.DB.prepare(
     "UPDATE import_jobs SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND status IN ('confirmed','running')"
   ).bind(nextStatus, now, tenantId, jobId));
