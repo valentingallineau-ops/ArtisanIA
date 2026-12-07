@@ -931,7 +931,7 @@ try {
   await stopWrangler(closedSignupApi);
 }
 
-const unconfiguredApi = startWrangler("wrangler.jsonc", 8789);
+const unconfiguredApi = startWrangler("wrangler.auth-unconfigured-test.jsonc", 8789);
 try {
   const baseUrl = "http://127.0.0.1:8789";
   await waitForServer(`${baseUrl}/api/health`, unconfiguredApi);
