@@ -218,7 +218,8 @@
         migration_collection_count_exceeded: "Le nombre de fiches dépasse celui de l'aperçu confirmé.",
         migration_identity_type_conflict: "Un identifiant historique est déjà associé à un autre type de fiche.",
         migration_batch_write_failed: "L'enregistrement du lot a échoué. La transaction a été annulée.",
-        migration_job_not_executable: "Ce dossier n'est pas dans un état permettant le transfert."
+        migration_job_not_executable: "Ce dossier n'est pas dans un état permettant le transfert.",
+        migration_relation_not_ready: "Un chantier référence un client qui n'a pas encore été importé. Le lot n'a pas été enregistré."
       };
       if (payload.error === "invalid_migration_record" && Array.isArray(payload.reasons)) {
         throw new Error("Certaines fiches ne respectent pas les règles d'import : " + payload.reasons.filter(Boolean).join(", "));
@@ -680,7 +681,7 @@
       ? "\n\nLe plan contient des avertissements. En confirmant, tu reconnais les avoir examinés."
       : "";
     const prompt = active
-      ? "Reprendre le transfert interrompu des clients et prospects ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
+      ? "Reprendre le transfert interrompu des clients, prospects, fournisseurs et chantiers ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
       : "Confirmer le transfert vers l'espace V7 de " + clientCount + " client(s), " +
         prospectCount + " prospect(s), " + supplierCount + " fournisseur(s) et " + jobCount +
         " chantier(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
