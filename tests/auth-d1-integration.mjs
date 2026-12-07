@@ -590,6 +590,7 @@ try {
   assert.equal(unresolvedCommunication.status, 409, "A communication must not link to a missing task.");
 
   relatedRecords[relatedRecords.length - 1].records[0].sha256 = documentSha;
+  relatedRecords[relatedRecords.length - 1].records[0].size_bytes = documentBytes.length;
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
     const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
