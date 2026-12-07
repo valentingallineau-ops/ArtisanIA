@@ -12,6 +12,9 @@
     "AUTH_TEST_MODE": "true",
     "BETTER_AUTH_URL": "http://127.0.0.1:8787"
   },
+  "r2_buckets": [
+    { "binding": "DOCUMENTS_BUCKET", "bucket_name": "artisania-documents" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
