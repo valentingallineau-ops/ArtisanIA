@@ -464,14 +464,12 @@ try {
   assert.equal(prospectBatchResponse.status, 201, `Prospect batch must import: ${await prospectBatchResponse.clone().text()}`);
   assert.equal((await prospectBatchResponse.json()).importJob.status, "completed");
 
-  const importedClientsResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
-  assert.equal(importedClientsResponse.status, 200);
-  assert.ok((await importedClientsResponse.json()).clients.some(client => client.legacy_id === "legacy-client-import-1"));
-  const importedProspectsResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieA } });
-  assert.equal(importedProspectsResponse.status, 200);
-  assert.ok((await importedProspectsResponse.json()).prospects.some(prospect => prospect.legacy_id === "legacy-prospect-import-1"));
+  const importedClientRow = executeLocalSql("SELECT COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1'");
+  assert.match(importedClientRow, /"count":\s*1/, "The imported client must be persisted in D1.");
+  const importedProspectRow = executeLocalSql("SELECT COUNT(*) AS count FROM prospects WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-prospect-import-1'");
+  assert.match(importedProspectRow, /"count":\s*1/, "The imported prospect must be persisted in D1.");
   const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1')");
-  assert.match(importedMapping, /2/);
+  assert.match(importedMapping, /"count":\s*2/, "Both legacy IDs must be mapped exactly once.");
 
   const reviewManifest = {
     ...migrationManifest,
