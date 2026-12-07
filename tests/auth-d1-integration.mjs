@@ -1,8 +1,19 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 
 const token = process.env.LOCAL_MIGRATION_TOKEN;
 if (!token) throw new Error("LOCAL_MIGRATION_TOKEN is required for the local-only test.");
+
+function canonicalJSON(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
+  if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJSON(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
+
+function checksum(value) {
+  return createHash("sha256").update(canonicalJSON(value)).digest("hex");
+}
 
 function http(url, options = {}) {
   return fetch(url, {
@@ -374,6 +385,93 @@ try {
   });
   assert.equal(repeatedConfirmation.status, 200, "The same confirmation must be idempotent.");
   assert.equal((await repeatedConfirmation.json()).alreadyConfirmed, true);
+
+  console.log("auth-test: importing first tenant-scoped client and prospect batches");
+  const batchManifest = {
+    ...migrationManifest,
+    plan_digest: "f".repeat(64),
+    collection_counts: { clients: 1, prospects: 1 }
+  };
+  const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest: batchManifest })
+  });
+  assert.equal(batchPreviewResponse.status, 201);
+  const batchJob = (await batchPreviewResponse.json()).importJob;
+  const batchConfirm = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: batchManifest.plan_digest })
+  });
+  assert.equal(batchConfirm.status, 200);
+
+  const importedClient = {
+    source_key: "artisania.business.v2", legacy_id: "legacy-client-import-1",
+    name: "Client migré test", address: "1 rue du Test", phone: "0600000001",
+    email: "client-migre@example.invalid", notes: "Import de validation",
+    created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z",
+    legacy_payload_json: JSON.stringify({ id: "legacy-client-import-1", name: "Client migré test" })
+  };
+  const clientBatch = { collection: "clients", batch_number: 1, records: [importedClient] };
+  clientBatch.checksum_sha256 = checksum(clientBatch.records);
+  const badChecksum = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ ...clientBatch, checksum_sha256: "0".repeat(64) })
+  });
+  assert.equal(badChecksum.status, 409, "The server must reject a batch whose content does not match its checksum.");
+
+  const crossTenantBatch = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify(clientBatch)
+  });
+  assert.equal(crossTenantBatch.status, 404, "A different tenant must not import into this tenant.");
+
+  const clientBatchResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(clientBatch)
+  });
+  assert.equal(clientBatchResponse.status, 201, `Client batch must import: ${await clientBatchResponse.clone().text()}`);
+  const clientBatchResult = await clientBatchResponse.json();
+  assert.equal(clientBatchResult.batch.imported_records, 1);
+  assert.equal(clientBatchResult.collection.completed, true);
+
+  const repeatedClientBatch = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(clientBatch)
+  });
+  assert.equal(repeatedClientBatch.status, 200);
+  assert.equal((await repeatedClientBatch.json()).alreadyProcessed, true, "Retrying a completed batch must not duplicate records.");
+
+  const importedProspect = {
+    source_key: "artisania.business.v2", legacy_id: "legacy-prospect-import-1",
+    name: "Prospect migré test", phone: "0600000002", email: "prospect-migre@example.invalid",
+    origin: "site", need: "Réparation", status: "new", next_contact_at: "2026-12-10",
+    notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z",
+    legacy_payload_json: JSON.stringify({ id: "legacy-prospect-import-1", name: "Prospect migré test" })
+  };
+  const prospectBatch = { collection: "prospects", batch_number: 2, records: [importedProspect] };
+  prospectBatch.checksum_sha256 = checksum(prospectBatch.records);
+  const prospectBatchResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(prospectBatch)
+  });
+  assert.equal(prospectBatchResponse.status, 201, `Prospect batch must import: ${await prospectBatchResponse.clone().text()}`);
+  assert.equal((await prospectBatchResponse.json()).importJob.status, "completed");
+
+  const importedClientsResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
+  assert.equal(importedClientsResponse.status, 200);
+  assert.ok((await importedClientsResponse.json()).clients.some(client => client.legacy_id === "legacy-client-import-1"));
+  const importedProspectsResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieA } });
+  assert.equal(importedProspectsResponse.status, 200);
+  assert.ok((await importedProspectsResponse.json()).prospects.some(prospect => prospect.legacy_id === "legacy-prospect-import-1"));
+  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1')");
+  assert.match(importedMapping, /2/);
 
   const reviewManifest = {
     ...migrationManifest,
