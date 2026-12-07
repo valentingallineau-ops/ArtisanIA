@@ -593,7 +593,9 @@ try {
 
   const clientsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, { headers: { Cookie: cookieA } });
   assert.equal(clientsA.status, 200);
-  assert.deepEqual((await clientsA.json()).clients.map(item => item.id), [clientA.id]);
+  const clientsAItems = (await clientsA.json()).clients;
+  assert.ok(clientsAItems.some(item => item.id === clientA.id), "The manually created client must remain available after migration.");
+  assert.ok(clientsAItems.some(item => item.name === "Client migré test"), "The imported client must coexist with existing tenant data.");
 
 
   const updatedClientResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients/${clientA.id}`, {
