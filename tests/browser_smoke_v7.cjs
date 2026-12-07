@@ -143,7 +143,7 @@ const { chromium } = require("playwright");
       v2: localStorage.getItem("artisania.business.v2")
     }));
     await page.locator("#migration-scan-local").click();
-    await page.getByText("Analyse et conversion préparatoire terminées en lecture seule. Aucun transfert n'a été effectué.", { exact: true }).waitFor();
+    await page.getByText("Analyse et conversion préparatoire terminées. Aucun transfert n'a été effectué.", { exact: true }).waitFor();
     await page.getByText("Aucune erreur bloquante détectée par le convertisseur.", { exact: false }).waitFor();
     assert.equal(await page.locator("#migration-count-clients").textContent(), "2");
     assert.equal(await page.locator("#migration-count-prospects").textContent(), "1");
