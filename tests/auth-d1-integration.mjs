@@ -386,11 +386,11 @@ try {
   assert.equal(repeatedConfirmation.status, 200, "The same confirmation must be idempotent.");
   assert.equal((await repeatedConfirmation.json()).alreadyConfirmed, true);
 
-  console.log("auth-test: importing first tenant-scoped client and prospect batches");
+  console.log("auth-test: importing tenant-scoped client, prospect, supplier and job batches");
   const batchManifest = {
     ...migrationManifest,
     plan_digest: "f".repeat(64),
-    collection_counts: { clients: 1, prospects: 1 }
+    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1 }
   };
   const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
     method: "POST",
@@ -462,14 +462,64 @@ try {
     body: JSON.stringify(prospectBatch)
   });
   assert.equal(prospectBatchResponse.status, 201, `Prospect batch must import: ${await prospectBatchResponse.clone().text()}`);
-  assert.equal((await prospectBatchResponse.json()).importJob.status, "completed");
+  assert.equal((await prospectBatchResponse.json()).importJob.status, "running", "The migration stays open while suppliers and jobs remain.");
+
+  const importedSupplier = {
+    source_key: "artisania.business.v2", legacy_id: "legacy-supplier-import-1",
+    name: "Fournisseur migré test", category: "Bois", contact: "Camille",
+    phone: "0600000003", email: "fournisseur-migre@example.invalid", website: "https://example.invalid",
+    terms: "Paiement à 30 jours", notes: "Fiche fournisseur de test",
+    created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z",
+    legacy_payload_json: JSON.stringify({ id: "legacy-supplier-import-1", name: "Fournisseur migré test" })
+  };
+  const supplierBatch = { collection: "suppliers", batch_number: 3, records: [importedSupplier] };
+  supplierBatch.checksum_sha256 = checksum(supplierBatch.records);
+  const supplierBatchResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(supplierBatch)
+  });
+  assert.equal(supplierBatchResponse.status, 201, `Supplier batch must import: ${await supplierBatchResponse.clone().text()}`);
+
+  const invalidLinkedJob = {
+    source_key: "artisania.business.v2", legacy_id: "legacy-job-import-1",
+    client_legacy_id: "missing-client", title: "Chantier lié au client",
+    address: "2 rue du Test", status: "planned", start_date: "2026-12-08",
+    end_date: "2026-12-20", notes: null, created_at: "2026-12-07T10:00:00.000Z",
+    updated_at: "2026-12-07T10:00:00.000Z",
+    legacy_payload_json: JSON.stringify({ id: "legacy-job-import-1", clientId: "missing-client", title: "Chantier lié au client" })
+  };
+  const invalidJobBatch = { collection: "jobs", batch_number: 4, records: [invalidLinkedJob] };
+  invalidJobBatch.checksum_sha256 = checksum(invalidJobBatch.records);
+  const unresolvedJobRelation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(invalidJobBatch)
+  });
+  assert.equal(unresolvedJobRelation.status, 409, "A job must not be imported with a missing client mapping.");
+
+  const importedJob = { ...invalidLinkedJob, client_legacy_id: "legacy-client-import-1" };
+  importedJob.legacy_payload_json = JSON.stringify({ id: "legacy-job-import-1", clientId: "legacy-client-import-1", title: "Chantier lié au client" });
+  const jobBatch = { collection: "jobs", batch_number: 4, records: [importedJob] };
+  jobBatch.checksum_sha256 = checksum(jobBatch.records);
+  const jobBatchResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify(jobBatch)
+  });
+  assert.equal(jobBatchResponse.status, 201, `Job batch must import: ${await jobBatchResponse.clone().text()}`);
+  assert.equal((await jobBatchResponse.json()).importJob.status, "completed");
 
   const importedClientRow = executeLocalSql("SELECT COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1'");
   assert.match(importedClientRow, /"count":\s*1/, "The imported client must be persisted in D1.");
   const importedProspectRow = executeLocalSql("SELECT COUNT(*) AS count FROM prospects WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-prospect-import-1'");
   assert.match(importedProspectRow, /"count":\s*1/, "The imported prospect must be persisted in D1.");
-  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1')");
-  assert.match(importedMapping, /"count":\s*2/, "Both legacy IDs must be mapped exactly once.");
+  const importedSupplierRow = executeLocalSql("SELECT COUNT(*) AS count FROM suppliers WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-supplier-import-1'");
+  assert.match(importedSupplierRow, /"count":\s*1/, "The imported supplier must be persisted in D1.");
+  const importedJobRow = executeLocalSql("SELECT COUNT(*) AS count FROM jobs WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-job-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')");
+  assert.match(importedJobRow, /"count":\s*1/, "The imported job must be linked to the mapped client.");
+  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1')");
+  assert.match(importedMapping, /"count":\s*4/, "All four legacy IDs must be mapped exactly once.");
 
   const reviewManifest = {
     ...migrationManifest,
