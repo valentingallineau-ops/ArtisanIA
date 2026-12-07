@@ -6,6 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "APP_ENV": "local",
+    "BETTER_AUTH_SECRET": "local-ci-only-better-auth-secret-never-use-in-production-000000000000",
+    "LOCAL_MIGRATION_TOKEN": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "BETTER_AUTH_URL": "http://localhost:8787"
   },
   "d1_databases": [
