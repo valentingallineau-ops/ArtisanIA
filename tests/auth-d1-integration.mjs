@@ -390,7 +390,7 @@ try {
   const batchManifest = {
     ...migrationManifest,
     plan_digest: "f".repeat(64),
-    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1 }
+    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, calendarEvents: 1, notes: 1 }
   };
   const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
     method: "POST",
@@ -508,7 +508,22 @@ try {
     body: JSON.stringify(jobBatch)
   });
   assert.equal(jobBatchResponse.status, 201, `Job batch must import: ${await jobBatchResponse.clone().text()}`);
-  assert.equal((await jobBatchResponse.json()).importJob.status, "completed");
+  assert.equal((await jobBatchResponse.json()).importJob.status, "running", "The migration remains open while tasks, events and notes remain.");
+
+  const relatedRecords = [
+    { collection: "tasks", batch_number: 5, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Appeler le client", due_date: "2026-12-09", priority: "high", status: "todo", notes: "Tâche migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-task-import-1", title: "Appeler le client" }) }] },
+    { collection: "calendarEvents", batch_number: 6, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-event-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Visite du chantier", event_date: "2026-12-10", event_time: "09:30", place: "Sur place", status: "planned", notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-event-import-1", title: "Visite du chantier" }) }] },
+    { collection: "notes", batch_number: 7, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] }
+  ];
+  for (const batch of relatedRecords) {
+    batch.checksum_sha256 = checksum(batch.records);
+    const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+      method: "POST", headers: { "content-type": "application/json", Cookie: cookieA }, body: JSON.stringify(batch)
+    });
+    assert.equal(response.status, 201, `${batch.collection} batch must import: ${await response.clone().text()}`);
+  }
+  const completedImport = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}`, { headers: { Cookie: cookieA } });
+  assert.equal((await completedImport.json()).importJob.status, "completed", "All seven first-stage collections must complete the migration.");
 
   const importedClientRow = executeLocalSql("SELECT COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1'");
   assert.match(importedClientRow, /"count":\s*1/, "The imported client must be persisted in D1.");
