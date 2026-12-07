@@ -525,7 +525,6 @@
     transferButton.textContent = "Transférer les clients et prospects";
     showMessage($("#migration-transfer-status"), "");
     window.artisaniaLastMigrationPlan = null;
-    window.artisaniaActiveMigrationJob = null;
     summary.hidden = true;
     rows.replaceChildren();
     diagnostics.replaceChildren();
