@@ -116,7 +116,9 @@ function validLegacyRecord(record, collection) {
     purchaseListLines: ["artisania.business.v2", "artisania.purchases.v5.1"],
     purchaseOrders: ["artisania.business.v2", "artisania.purchases.v5.1"],
     purchaseOrderLines: ["artisania.business.v2", "artisania.purchases.v5.1"],
-    bankTransactions: ["artisania.business.v2", "artisania.bank.v5.3"]
+    bankTransactions: ["artisania.business.v2", "artisania.bank.v5.3"],
+    brainEntities: ["artisania.brain.memory.v1"],
+    brainLinks: ["artisania.brain.memory.v1"]
   };
   const allowedSources = new Set(sourceKeysByCollection[collection] || ["artisania.business.v2"]);
   if (!allowedSources.has(record.source_key)) return "unsupported_source_key";
@@ -130,7 +132,8 @@ function validLegacyRecord(record, collection) {
     communicationTemplates: "name", inboundRequests: "name",
     priceItems: "label", materials: "name", purchaseLists: "title",
     purchaseListLines: "title", purchaseOrders: "order_number",
-    purchaseOrderLines: "title", bankTransactions: "description"
+    purchaseOrderLines: "title", bankTransactions: "description",
+    brainEntities: "entity_type", brainLinks: "link_type"
   };
   const requiredField = requiredFields[collection];
   if (!requiredField) {
@@ -163,7 +166,9 @@ function validLegacyRecord(record, collection) {
     purchaseListLines: { parent_legacy_id: 200, material_legacy_id: 200, title: 300, reference: 120, unit: 80, supplier_label: 200, note: 2000 },
     purchaseOrders: { purchase_list_legacy_id: 200, job_legacy_id: 200, supplier_legacy_id: 200, order_number: 80, order_date: 64, status: 80, notes: 5000 },
     purchaseOrderLines: { parent_legacy_id: 200, material_legacy_id: 200, title: 300, reference: 120, unit: 80, supplier_label: 200, note: 2000 },
-    bankTransactions: { transaction_date: 64, description: 500, category: 120, status: 80, linked_invoice_legacy_id: 200, linked_expense_legacy_id: 200, fingerprint: 200, notes: 5000 }
+    bankTransactions: { transaction_date: 64, description: 500, category: 120, status: 80, linked_invoice_legacy_id: 200, linked_expense_legacy_id: 200, fingerprint: 200, notes: 5000 },
+    brainEntities: { entity_type: 120, source_type: 120, source_id: 200, data_json: 50000, status: 80 },
+    brainLinks: { from_entity_legacy_id: 200, to_entity_legacy_id: 200, link_type: 120 }
   };
   const limits = limitsByCollection[collection];
   if (!limits) return "unsupported_collection";
@@ -196,7 +201,8 @@ function validLegacyRecord(record, collection) {
     materials: { unit_price_cents: { integer: true, min: 0 } },
     purchaseListLines: { quantity: { min: 0, max: 1000000 }, unit_price_cents: { integer: true, min: 0 } },
     purchaseOrderLines: { quantity: { min: 0, max: 1000000 }, unit_price_cents: { integer: true, min: 0 }, received_quantity: { min: 0, max: 1000000 } },
-    bankTransactions: { amount_cents: { integer: true } }
+    bankTransactions: { amount_cents: { integer: true } },
+    brainEntities: { confidence: { min: 0, max: 1 } }
   };
   for (const [field, rule] of Object.entries(numericByCollection[collection] || {})) {
     const value = record[field];
@@ -207,6 +213,14 @@ function validLegacyRecord(record, collection) {
         (rule.max !== undefined && value > rule.max)) return "invalid_" + field;
   }
 
+  if (collection === "brainEntities") {
+    try {
+      const data = JSON.parse(record.data_json);
+      if (!object(data)) return "invalid_data_json";
+    } catch {
+      return "invalid_data_json";
+    }
+  }
   for (const field of ["created_at", "updated_at"]) {
     const value = record[field];
     if (value !== undefined && value !== null && (typeof value !== "string" || value.length > 64)) return "invalid_" + field;
@@ -242,7 +256,9 @@ function validLegacyRecord(record, collection) {
     purchaseListLines: ["source_key", "legacy_id", "parent_legacy_id", "material_legacy_id", "title", "reference", "unit", "quantity", "unit_price_cents", "supplier_label", "note", "legacy_payload_json"],
     purchaseOrders: ["source_key", "legacy_id", "purchase_list_legacy_id", "job_legacy_id", "supplier_legacy_id", "order_number", "order_date", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
     purchaseOrderLines: ["source_key", "legacy_id", "parent_legacy_id", "material_legacy_id", "title", "reference", "unit", "quantity", "unit_price_cents", "received_quantity", "supplier_label", "note", "legacy_payload_json"],
-    bankTransactions: ["source_key", "legacy_id", "transaction_date", "description", "amount_cents", "category", "status", "linked_invoice_legacy_id", "linked_expense_legacy_id", "fingerprint", "notes", "created_at", "updated_at", "legacy_payload_json"]
+    bankTransactions: ["source_key", "legacy_id", "transaction_date", "description", "amount_cents", "category", "status", "linked_invoice_legacy_id", "linked_expense_legacy_id", "fingerprint", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    brainEntities: ["source_key", "legacy_id", "entity_type", "source_type", "source_id", "data_json", "confidence", "status", "legacy_payload_json"],
+    brainLinks: ["source_key", "legacy_id", "from_entity_legacy_id", "to_entity_legacy_id", "link_type", "legacy_payload_json"]
   };
   const allowed = new Set(allowedByCollection[collection] || []);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
