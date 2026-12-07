@@ -37,11 +37,13 @@ Les données locales V1–V6 restent intactes. Aucun effacement, remplacement ou
 
 Important : le contrôle actuel compare le digest transmis au digest stocké dans le manifeste. Il ne prouve pas encore que les données transférées correspondent à ce digest. Cette étape doit corriger cette limite avant toute écriture métier.
 
-### Étape B — premier périmètre : clients et prospects
+### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-Commencer par deux collections seulement :
-- `clients`
-- `prospects`
+La première tranche exécutable couvre quatre collections, dans cet ordre :
+1. `clients`
+2. `prospects`
+3. `suppliers`
+4. `jobs`
 
 Pour chaque élément :
 - exiger un identifiant historique non vide et un nom valide ;
@@ -52,7 +54,7 @@ Pour chaque élément :
 - utiliser une clé d'idempotence tenant + source + collection + identifiant historique ;
 - ne jamais fusionner automatiquement deux personnes sur la seule base de leur nom, téléphone ou email.
 
-Un nouvel essai du même lot doit retrouver les correspondances déjà créées, sans dupliquer les clients ou prospects.
+Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondance du client dans `migration_id_map`. Si cette correspondance manque, le lot est refusé avant écriture. Un nouvel essai du même lot doit retrouver les correspondances déjà créées, sans dupliquer les fiches.
 
 ### Étape C — reprise et audit
 
@@ -64,14 +66,13 @@ Un nouvel essai du même lot doit retrouver les correspondances déjà créées,
 
 ### Étape D — relations et collections suivantes
 
-Ordre proposé, après validation de clients/prospects :
-1. chantiers et fournisseurs ;
-2. tâches, actions, événements et notes ;
-3. devis, lignes, factures, paiements et dépenses ;
-4. communications et demandes entrantes ;
-5. tarifs, matériaux et achats ;
-6. mémoire structurée ;
-7. documents et fichiers binaires via stockage privé dédié.
+Après la première tranche validée :
+1. tâches, actions, événements et notes ;
+2. devis, lignes, factures, paiements et dépenses ;
+3. communications et demandes entrantes ;
+4. tarifs, matériaux et achats ;
+5. mémoire structurée ;
+6. documents et fichiers binaires via stockage privé dédié.
 
 Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
 
@@ -93,7 +94,7 @@ Les tests doivent utiliser deux entreprises fictives et ne jamais toucher à des
 
 ## 5. Conditions de livraison
 
-La première tranche (clients/prospects) ne sera considérée comme terminée qu'après :
+La première tranche (clients, prospects, fournisseurs et chantiers) ne sera considérée comme terminée qu'après :
 - tests unitaires et tests D1 d'intégration verts ;
 - tests de sécurité tenant et permissions verts ;
 - test de reprise/idempotence réussi ;
@@ -104,13 +105,15 @@ La première tranche (clients/prospects) ne sera considérée comme terminée qu
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Première tranche en cours — clients et prospects
+## 6. Première tranche validée — clients, prospects, fournisseurs et chantiers
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients` et `prospects` uniquement ;
+- collections autorisées : `clients`, `prospects`, `suppliers` et `jobs` ;
+- ordre d'envoi côté interface : clients, prospects, fournisseurs, puis chantiers ;
+- résolution stricte des liens chantiers → clients via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
@@ -124,7 +127,7 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration ont été étendus pour couvrir le checksum altéré, l'accès inter-entreprise, l'import client/prospect, la répétition du même lot et la présence des correspondances historiques. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont été validés par les workflows CI du 7 décembre 2026.
+Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des quatre collections, la répétition idempotente d'un lot, le refus d'une référence client manquante, le rattachement correct d'un chantier et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
 
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
