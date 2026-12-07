@@ -645,6 +645,39 @@
     }
   }
 
+  const MIGRATION_RESUME_PREFIX = "artisania.v7.migration.resume.";
+
+  function readMigrationResume(tenantId, planDigest) {
+    try {
+      const key = MIGRATION_RESUME_PREFIX + tenantId;
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const saved = JSON.parse(raw);
+      if (!saved || saved.tenantId !== tenantId || saved.planDigest !== planDigest ||
+          typeof saved.id !== "string" || !saved.id) {
+        localStorage.removeItem(key);
+        return null;
+      }
+      return saved;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function persistMigrationResume(active) {
+    try {
+      localStorage.setItem(MIGRATION_RESUME_PREFIX + active.tenantId, JSON.stringify({
+        tenantId: active.tenantId,
+        id: active.id,
+        planDigest: active.planDigest,
+        confirmed: active.confirmed === true,
+        completed: active.completed === true
+      }));
+    } catch (_) {
+      // The server remains the source of truth; persistence is a convenience for reload recovery.
+    }
+  }
+
   async function runMigrationTransfer() {
     const button = $("#migration-transfer-button");
     const status = $("#migration-transfer-status");
@@ -668,9 +701,15 @@
     };
     const planDigest = await sha256Hex(digestSource);
     let active = window.artisaniaActiveMigrationJob;
-    if (active && (active.tenantId !== tenantId || active.planDigest !== planDigest)) {
-      active = null;
-      window.artisaniaActiveMigrationJob = null;
+    if (!active || active.tenantId !== tenantId || active.planDigest !== planDigest) {
+      active = readMigrationResume(tenantId, planDigest);
+      window.artisaniaActiveMigrationJob = active;
+    }
+    if (active?.completed) {
+      button.disabled = true;
+      button.textContent = "Première étape du transfert terminée";
+      showMessage(status, "La première étape du transfert est déjà terminée pour ce plan. Les données locales V1–V6 sont conservées.", true);
+      return;
     }
 
     const clientCount = (plan.collections.clients || []).length;
@@ -714,8 +753,9 @@
           method: "POST",
           body: { source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest }
         });
-        active = { tenantId, id: preview.importJob.id, planDigest, confirmed: false };
+        active = { tenantId, id: preview.importJob.id, planDigest, confirmed: false, completed: false };
         window.artisaniaActiveMigrationJob = active;
+        persistMigrationResume(active);
       }
       if (!active.confirmed) {
         await api(base + "/" + encodeURIComponent(active.id) + "/confirm", {
@@ -727,6 +767,7 @@
           }
         });
         active.confirmed = true;
+        persistMigrationResume(active);
       }
 
       let batchNumber = 1;
@@ -763,6 +804,7 @@
           "Les clients, prospects, fournisseurs et chantiers sont maintenant dans l'espace V7.") +
         " Les données locales V1–V6 sont conservées.", true);
       active.completed = true;
+      persistMigrationResume(active);
     } catch (error) {
       button.disabled = false;
       button.textContent = "Reprendre le transfert interrompu";
