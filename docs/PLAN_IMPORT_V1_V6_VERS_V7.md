@@ -39,7 +39,7 @@ Important : le contrôle actuel compare le digest transmis au digest stocké dan
 
 ### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-La première tranche exécutable couvre désormais huit collections, dans cet ordre :
+La tranche exécutable couvre désormais treize collections, dans cet ordre :
 1. `clients`
 2. `prospects`
 3. `suppliers`
@@ -48,8 +48,13 @@ La première tranche exécutable couvre désormais huit collections, dans cet or
 6. `taskActions`
 7. `calendarEvents`
 8. `notes`
+9. `quotes`
+10. `quoteLines`
+11. `invoices`
+12. `invoicePayments`
+13. `expenses`
 
-Les tâches sont importées après les clients et chantiers. Leurs actions sont ensuite reliées à leur tâche par l’identifiant historique parent. Les événements et notes conservent leurs liens client/chantier.
+Les actions sont reliées à leur tâche, les lignes à leur devis, les paiements à leur facture. Les devis et factures conservent leurs liens client/chantier ; les dépenses conservent leur lien fournisseur. Les devis et leurs lignes peuvent provenir du format historique V1.
 
 Pour chaque élément :
 - exiger un identifiant historique non vide et un nom valide ;
@@ -73,11 +78,10 @@ Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondan
 ### Étape D — relations et collections suivantes
 
 Après la première tranche validée :
-1. devis, lignes, factures, paiements et dépenses ;
-2. communications et demandes entrantes ;
-3. tarifs, matériaux et achats ;
-4. mémoire structurée ;
-5. documents et fichiers binaires via stockage privé dédié.
+1. communications et demandes entrantes ;
+2. tarifs, matériaux et achats ;
+3. mémoire structurée ;
+4. documents et fichiers binaires via stockage privé dédié.
 
 Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
 
@@ -110,15 +114,15 @@ La première tranche (clients, prospects, fournisseurs, chantiers, tâches, acti
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Première tranche en cours de validation — contacts, fournisseurs, chantiers, tâches et éléments associés
+## 6. Tranche métier et financière en cours de validation — CRM, chantiers, tâches, devis, factures et dépenses
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents` et `notes` ;
-- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions de tâches, événements, puis notes ;
-- résolution stricte des liens chantiers → clients, actions → tâches et tâches/événements/notes → clients/chantiers via `migration_id_map` ;
+- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `quotes`, `quoteLines`, `invoices`, `invoicePayments` et `expenses` ;
+- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions de tâches, événements, notes, devis, lignes de devis, factures, paiements, dépenses ;
+- résolution stricte des liens chantiers → clients, actions → tâches, devis → clients/chantiers, lignes → devis, factures → clients, paiements → factures et dépenses → fournisseurs via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
@@ -132,7 +136,7 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des huit collections, la répétition idempotente d'un lot, le refus d'une référence client manquante, le refus d'une action sans tâche parente, la résolution des liens client/chantier/tâche et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
+Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des treize collections, la répétition idempotente d'un lot, le refus de références parentes manquantes, les liens client/chantier/tâche/devis/facture/fournisseur et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
 
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
@@ -140,5 +144,5 @@ Limites connues à ce stade :
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
-- les devis, lignes, factures, paiements, dépenses, communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
+- les communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
