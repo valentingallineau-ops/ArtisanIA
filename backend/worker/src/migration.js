@@ -912,6 +912,10 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
     });
   }
 
+  if (action === "document-blobs" && request.method === "POST") {
+    return importDocumentBlob(request, tenantId, jobId, env);
+  }
+
   if (action === "batches" && request.method === "POST") {
     return importBusinessBatch(request, tenantId, jobId, user, env);
   }
