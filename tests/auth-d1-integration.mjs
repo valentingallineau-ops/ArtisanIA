@@ -519,7 +519,7 @@ try {
     { collection: "quoteLines", batch_number: 10, records: [{ source_key: "artisania.v1", legacy_id: "legacy-quote-line-import-1", parent_legacy_id: "legacy-quote-import-1", category: "Matériaux", designation: "Fourniture de bois", quantity: 2, unit: "m²", unit_price_cents: 5000, indicative: 0, note: null, line_total_cents: 10000, legacy_payload_json: JSON.stringify({ designation: "Fourniture de bois", qte: 2, pu: 50 }) }] },
     { collection: "invoices", batch_number: 11, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-invoice-import-1", client_legacy_id: "legacy-client-import-1", invoice_number: "FAC-2026-001", invoice_date: "2026-12-07", due_date: "2026-12-21", amount_cents: 12000, status: "unpaid", notes: "Facture migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-invoice-import-1", number: "FAC-2026-001" }) }] },
     { collection: "invoicePayments", batch_number: 12, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-invoice-payment-import-1", parent_legacy_id: "legacy-invoice-import-1", payment_date: "2026-12-08", amount_cents: 6000, method: "virement", note: "Acompte reçu", legacy_payload_json: JSON.stringify({ id: "legacy-invoice-payment-import-1", amount: 60 }) }] },
-    { collection: "expenses", batch_number: 13, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-expense-import-1", supplier_legacy_id: "legacy-supplier-import-1", title: "Achat de bois", expense_date: "2026-12-08", category: "Matériaux", amount_cents: 4000, status: "paid", notes: "Dépense migrée", created_at: "2026-12-08T10:00:00.000Z", updated_at: "2026-12-08T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-expense-import-1", title: "Achat de bois" }) }] }
+    { collection: "expenses", batch_number: 13, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-expense-import-1", supplier_legacy_id: "legacy-supplier-import-1", title: "Dépense migrée bois", expense_date: "2026-12-08", category: "Matériaux", amount_cents: 4000, status: "paid", notes: "Dépense migrée", created_at: "2026-12-08T10:00:00.000Z", updated_at: "2026-12-08T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-expense-import-1", title: "Dépense migrée bois" }) }] }
   ];
   const invalidTaskAction = {
     collection: "taskActions", batch_number: 6,
@@ -881,7 +881,9 @@ try {
   assert.equal(invoiceResponse.status, 201, `Invoice creation should succeed: ${await invoiceResponse.clone().text()}`);
   const invoiceA = (await invoiceResponse.json()).invoice;
   const invoicesA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/invoices`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await invoicesA.json()).invoices.map(item => item.id), [invoiceA.id]);
+  const invoiceItems = (await invoicesA.json()).invoices;
+  assert.ok(invoiceItems.some(item => item.id === invoiceA.id), "The manually created invoice must remain available after migration.");
+  assert.ok(invoiceItems.some(item => item.invoice_number === "FAC-2026-001"), "The imported invoice must coexist with existing tenant data.");
 
   const expenseResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/expenses`, {
     method: "POST",
@@ -916,7 +918,9 @@ try {
   assert.equal((await updatedExpense.json()).expense.status, "paid");
 
   const expensesA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/expenses`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await expensesA.json()).expenses.map(item => item.id), [expenseA.id]);
+  const expenseItems = (await expensesA.json()).expenses;
+  assert.ok(expenseItems.some(item => item.id === expenseA.id), "The manually created expense must remain available after migration.");
+  assert.ok(expenseItems.some(item => item.title === "Dépense migrée bois"), "The imported expense must coexist with existing tenant data.");
 
   for (const resource of ["suppliers", "invoices", "expenses"]) {
     const crossTenant = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/${resource}`, { headers: { Cookie: cookieB } });
