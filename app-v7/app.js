@@ -707,8 +707,8 @@
     }
     if (active?.completed) {
       button.disabled = true;
-      button.textContent = "Première tranche du transfert terminée";
-      showMessage(status, "La première étape du transfert est déjà terminée pour ce plan. Les données locales V1–V6 sont conservées.", true);
+      button.textContent = "Transfert métier et financier terminé";
+      showMessage(status, "Le transfert métier et financier est déjà terminé pour ce plan. Les données locales V1–V6 sont conservées.", true);
       return;
     }
 
@@ -716,14 +716,18 @@
     const prospectCount = (plan.collections.prospects || []).length;
     const supplierCount = (plan.collections.suppliers || []).length;
     const jobCount = (plan.collections.jobs || []).length;
+    const quoteCount = (plan.collections.quotes || []).length;
+    const invoiceCount = (plan.collections.invoices || []).length;
+    const expenseCount = (plan.collections.expenses || []).length;
     const warningText = plan.requiresReview
       ? "\n\nLe plan contient des avertissements. En confirmant, tu reconnais les avoir examinés."
       : "";
     const prompt = active
-      ? "Reprendre le transfert interrompu des clients, prospects, fournisseurs et chantiers ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
+      ? "Reprendre le transfert interrompu des données métier et financières ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
       : "Confirmer le transfert vers l'espace V7 de " + clientCount + " client(s), " +
-        prospectCount + " prospect(s), " + supplierCount + " fournisseur(s) et " + jobCount +
-        " chantier(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
+        prospectCount + " prospect(s), " + supplierCount + " fournisseur(s), " + jobCount +
+        " chantier(s), " + quoteCount + " devis, " + invoiceCount + " facture(s) et " +
+        expenseCount + " dépense(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
         "Les données locales V1–V6 ne seront ni effacées ni modifiées." + warningText;
     if (!window.confirm(prompt)) return;
 
@@ -795,7 +799,7 @@
       const remaining = Object.entries(plan.collections).filter(([key, rows]) =>
         !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses"].includes(key) && Array.isArray(rows) && rows.length > 0
       ).reduce((sum, [, rows]) => sum + rows.length, 0);
-      button.textContent = "Première étape du transfert terminée";
+      button.textContent = "Transfert métier et financier terminé";
       button.disabled = true;
       showMessage(status,
         importedTotal + " fiche(s) importée(s), " + skippedTotal +
