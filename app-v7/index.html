@@ -156,8 +156,12 @@
               </div>
               <div id="migration-normalization" class="migration-normalization" aria-live="polite"></div>
               <div id="migration-diagnostics" class="migration-diagnostics" aria-live="polite"></div>
+              <div class="row migration-actions">
+                <button id="migration-transfer-button" class="button button-primary" type="button" hidden>Transférer les clients et prospects</button>
+              </div>
+              <p id="migration-transfer-status" class="form-message" role="status" aria-live="polite"></p>
             </div>
-            <div class="migration-safety"><strong>Aucun transfert n'est lancé.</strong><span>L'analyse ne modifie ni localStorage ni IndexedDB et n'envoie aucune donnée à l'API. Les fichiers documentaires sont seulement comptés ; leurs contenus ne sont pas téléversés. L'import nécessitera ensuite une sauvegarde, une validation des relations et ton accord explicite.</span></div>
+            <div class="migration-safety"><strong>Le transfert reste sous ton contrôle.</strong><span>L'analyse ne modifie pas les données locales. La première étape de transfert concerne uniquement les clients et prospects, après confirmation explicite. Les autres catégories et les documents seront ajoutés par étapes, après validation des contrôles. Aucune sauvegarde V1–V6 n'est effacée.</span></div>
           </article>
         </section>
       </div>
