@@ -245,7 +245,7 @@ def main():
 
     violations = list(db.execute("PRAGMA foreign_key_check"))
     assert not violations, f"Foreign key violations: {violations}"
-    print("D1 schema smoke tests passed: tenant isolation, business relations, idempotent source mapping, and resumable import batch boundaries.")
+    print("D1 schema smoke tests passed: tenant isolation, business relations, idempotent source mapping, resumable import batches, and atomic migration confirmation/cancellation audit semantics.")
 
 if __name__ == "__main__":
     main()
