@@ -314,7 +314,7 @@ try {
     requires_review: false,
     source_count: 1,
     document_count: 0,
-    document_blob_count: 0,
+    document_blob_count: 1,
     error_count: 0,
     warning_count: 0,
     source_conflict_count: 0,
@@ -390,7 +390,7 @@ try {
   const batchManifest = {
     ...migrationManifest,
     plan_digest: "f".repeat(64),
-    collection_counts: { priceItems: 1, clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, taskActions: 1, calendarEvents: 1, notes: 1, materials: 1, purchaseLists: 1, purchaseListLines: 1, purchaseOrders: 1, purchaseOrderLines: 1, quotes: 1, quoteLines: 1, invoices: 1, invoicePayments: 1, expenses: 1, bankTransactions: 1, communications: 1, communicationTemplates: 1, inboundRequests: 1, brainEntities: 2, brainLinks: 1 }
+    collection_counts: { priceItems: 1, clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, taskActions: 1, calendarEvents: 1, notes: 1, materials: 1, purchaseLists: 1, purchaseListLines: 1, purchaseOrders: 1, purchaseOrderLines: 1, quotes: 1, quoteLines: 1, invoices: 1, invoicePayments: 1, expenses: 1, bankTransactions: 1, communications: 1, communicationTemplates: 1, inboundRequests: 1, brainEntities: 2, brainLinks: 1, documents: 1 }
   };
   const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
     method: "POST",
@@ -534,7 +534,8 @@ try {
       { source_key: "artisania.brain.memory.v1", legacy_id: "legacy-brain-entity-1", entity_type: "client_context", source_type: "client", source_id: "legacy-client-import-1", data_json: JSON.stringify({ summary: "Client intéressé par la rénovation." }), confidence: 0.95, status: "confirmed", legacy_payload_json: JSON.stringify({ id: "legacy-brain-entity-1", type: "client_context", data: { summary: "Client intéressé par la rénovation." } }) },
       { source_key: "artisania.brain.memory.v1", legacy_id: "legacy-brain-entity-2", entity_type: "job_context", source_type: "job", source_id: "legacy-job-import-1", data_json: JSON.stringify({ summary: "Projet de rénovation en cours." }), confidence: 0.9, status: "confirmed", legacy_payload_json: JSON.stringify({ id: "legacy-brain-entity-2", type: "job_context", data: { summary: "Projet de rénovation en cours." } }) }
     ] },
-    { collection: "brainLinks", batch_number: 25, records: [{ source_key: "artisania.brain.memory.v1", legacy_id: "legacy-brain-link-1", from_entity_legacy_id: "legacy-brain-entity-1", to_entity_legacy_id: "legacy-brain-entity-2", link_type: "related_to", legacy_payload_json: JSON.stringify({ from: "legacy-brain-entity-1", to: "legacy-brain-entity-2", type: "related_to" }) }] }
+    { collection: "brainLinks", batch_number: 25, records: [{ source_key: "artisania.brain.memory.v1", legacy_id: "legacy-brain-link-1", from_entity_legacy_id: "legacy-brain-entity-1", to_entity_legacy_id: "legacy-brain-entity-2", link_type: "related_to", legacy_payload_json: JSON.stringify({ from: "legacy-brain-entity-1", to: "legacy-brain-entity-2", type: "related_to" }) }] },
+    { collection: "documents", batch_number: 26, records: [{ source_key: "artisania.documents.v4/docs", legacy_id: "legacy-document-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", supplier_legacy_id: "legacy-supplier-import-1", name: "Facture fournisseur migrée.pdf", mime_type: "application/pdf", size_bytes: 32, sha256: "DOCUMENT_SHA_PLACEHOLDER", category: "facture", document_date: "2026-12-09", invoice_number: "FAC-2026-001", amount_cents: 4000, notes: "Document de test migré", state: "active", deleted_at: null, created_at: "2026-12-09T10:00:00.000Z", updated_at: "2026-12-09T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-document-import-1", name: "Facture fournisseur migrée.pdf" }) }] }
   ];
   const invalidTaskAction = {
     collection: "taskActions", batch_number: 6,
@@ -556,6 +557,28 @@ try {
   });
   assert.equal(unresolvedQuoteLine.status, 409, "A quote line must not be imported without its parent quote mapping.");
 
+  const documentBytes = Buffer.from("ArtisanIA private document migration test");
+  const documentSha = createHash("sha256").update(documentBytes).digest("hex");
+  const documentUploadHeaders = {
+    Cookie: cookieA,
+    "content-type": "application/octet-stream",
+    "x-migration-legacy-id": encodeURIComponent("legacy-document-import-1"),
+    "x-migration-source-key": "artisania.documents.v4/docs",
+    "x-migration-size-bytes": String(documentBytes.length),
+    "x-migration-sha256": documentSha,
+    "x-migration-mime-type": "application/pdf"
+  };
+  const documentUpload = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/document-blobs`, {
+    method: "POST", headers: documentUploadHeaders, body: documentBytes
+  });
+  assert.equal(documentUpload.status, 201, "The private document blob must be stored in the local R2 test bucket.");
+  assert.equal((await documentUpload.json()).sha256, documentSha);
+  const documentUploadReplay = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/document-blobs`, {
+    method: "POST", headers: documentUploadHeaders, body: documentBytes
+  });
+  assert.equal(documentUploadReplay.status, 200, "The same document blob upload must be idempotent.");
+  assert.equal((await documentUploadReplay.json()).alreadyUploaded, true);
+
   const invalidCommunication = {
     collection: "communications", batch_number: 15,
     records: [{ source_key: "artisania.communication.v5.2", legacy_id: "legacy-communication-invalid", client_legacy_id: "legacy-client-import-1", task_legacy_id: "missing-task", subject: "Échange sans tâche", legacy_payload_json: JSON.stringify({ subject: "Échange sans tâche" }) }]
@@ -566,6 +589,7 @@ try {
   });
   assert.equal(unresolvedCommunication.status, 409, "A communication must not link to a missing task.");
 
+  relatedRecords[relatedRecords.length - 1].records[0].sha256 = documentSha;
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
     const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
@@ -574,7 +598,7 @@ try {
     assert.equal(response.status, 201, `${batch.collection} batch must import: ${await response.clone().text()}`);
   }
   const completedImport = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}`, { headers: { Cookie: cookieA } });
-  assert.equal((await completedImport.json()).importJob.status, "completed", "All twenty-five first-stage collections must complete the migration.");
+  assert.equal((await completedImport.json()).importJob.status, "completed", "All twenty-six first-stage collections must complete the migration.");
 
   const importedRows = executeLocalSql(
     "SELECT " +
@@ -603,9 +627,10 @@ try {
     "(SELECT COUNT(*) FROM bank_transactions WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-bank-transaction-import-1' AND linked_invoice_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='invoices' AND source_id='legacy-invoice-import-1')) AS bank_transaction_count, " +
     "(SELECT COUNT(*) FROM brain_entities WHERE tenant_id='" + tenantA.id + "' AND entity_type IN ('client_context','job_context')) AS brain_entity_count, " +
     "(SELECT COUNT(*) FROM brain_links WHERE tenant_id='" + tenantA.id + "' AND from_entity_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='brainEntities' AND source_id='legacy-brain-entity-1') AND to_entity_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='brainEntities' AND source_id='legacy-brain-entity-2')) AS brain_link_count, " +
-    "(SELECT COUNT(*) FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1','legacy-price-import-1','legacy-quote-import-1','legacy-quote-line-import-1','legacy-invoice-import-1','legacy-invoice-payment-import-1','legacy-expense-import-1','legacy-communication-import-1','legacy-template-import-1','legacy-inbound-import-1','legacy-material-import-1','legacy-purchase-list-import-1','legacy-purchase-list-line-import-1','legacy-purchase-order-import-1','legacy-purchase-order-line-import-1','legacy-bank-transaction-import-1','legacy-brain-entity-1','legacy-brain-entity-2','legacy-brain-link-1')) AS mapping_count"
+    "(SELECT COUNT(*) FROM documents WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-document-import-1' AND storage_status='stored' AND object_key IS NOT NULL AND sha256='" + documentSha + "' AND size_bytes=" + documentBytes.length + ") AS document_count, " +
+    "(SELECT COUNT(*) FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1','legacy-price-import-1','legacy-quote-import-1','legacy-quote-line-import-1','legacy-invoice-import-1','legacy-invoice-payment-import-1','legacy-expense-import-1','legacy-communication-import-1','legacy-template-import-1','legacy-inbound-import-1','legacy-material-import-1','legacy-purchase-list-import-1','legacy-purchase-list-line-import-1','legacy-purchase-order-import-1','legacy-purchase-order-line-import-1','legacy-bank-transaction-import-1','legacy-brain-entity-1','legacy-brain-entity-2','legacy-brain-link-1','legacy-document-import-1')) AS mapping_count"
   );
-  for (const [field, expected] of [["client_count", 1], ["prospect_count", 1], ["supplier_count", 1], ["job_count", 1], ["task_count", 1], ["task_action_count", 1], ["event_count", 1], ["note_count", 1], ["price_item_count", 1], ["quote_count", 1], ["quote_line_count", 1], ["invoice_count", 1], ["invoice_payment_count", 1], ["expense_count", 1], ["communication_count", 1], ["template_count", 1], ["inbound_request_count", 1], ["material_count", 1], ["purchase_list_count", 1], ["purchase_list_line_count", 1], ["purchase_order_count", 1], ["purchase_order_line_count", 1], ["bank_transaction_count", 1], ["brain_entity_count", 2], ["brain_link_count", 1], ["mapping_count", 26]]) {
+  for (const [field, expected] of [["client_count", 1], ["prospect_count", 1], ["supplier_count", 1], ["job_count", 1], ["task_count", 1], ["task_action_count", 1], ["event_count", 1], ["note_count", 1], ["price_item_count", 1], ["quote_count", 1], ["quote_line_count", 1], ["invoice_count", 1], ["invoice_payment_count", 1], ["expense_count", 1], ["communication_count", 1], ["template_count", 1], ["inbound_request_count", 1], ["material_count", 1], ["purchase_list_count", 1], ["purchase_list_line_count", 1], ["purchase_order_count", 1], ["purchase_order_line_count", 1], ["bank_transaction_count", 1], ["brain_entity_count", 2], ["brain_link_count", 1], ["document_count", 1], ["mapping_count", 27]]) {
     assert.match(importedRows, new RegExp('"' + field + '":\\s*' + expected),
       "The imported " + field + " data and its historical relation must be persisted exactly once.");
   }
