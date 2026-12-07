@@ -724,7 +724,9 @@ try {
   const jobA = (await createdJob.json()).job;
   const jobsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs`, { headers: { Cookie: cookieA } });
   assert.equal(jobsA.status, 200);
-  assert.deepEqual((await jobsA.json()).jobs.map(item => item.id), [jobA.id]);
+  const jobsAItems = (await jobsA.json()).jobs;
+  assert.ok(jobsAItems.some(item => item.id === jobA.id), "The manually created job must remain available after migration.");
+  assert.ok(jobsAItems.some(item => item.title === "Chantier lié au client"), "The imported job must coexist with existing tenant data.");
 
   const createdTask = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, {
     method: "POST",
@@ -813,7 +815,9 @@ try {
   assert.equal(supplierResponse.status, 201);
   const supplierA = (await supplierResponse.json()).supplier;
   const suppliersA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/suppliers`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await suppliersA.json()).suppliers.map(item => item.id), [supplierA.id]);
+  const suppliersAItems = (await suppliersA.json()).suppliers;
+  assert.ok(suppliersAItems.some(item => item.id === supplierA.id), "The manually created supplier must remain available after migration.");
+  assert.ok(suppliersAItems.some(item => item.name === "Fournisseur migré test"), "The imported supplier must coexist with existing tenant data.");
 
   const invoiceResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/invoices`, {
     method: "POST",
