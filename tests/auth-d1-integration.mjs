@@ -1060,7 +1060,9 @@ try {
   assert.equal((await updatedEvent.json()).event.event_time, "10:00");
 
   const eventList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/calendar-events`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await eventList.json()).events.map(item => item.id), [eventA.id]);
+  const eventItems = (await eventList.json()).events;
+  assert.ok(eventItems.some(item => item.id === eventA.id), "The manually created event must remain available after migration.");
+  assert.ok(eventItems.some(item => item.title === "Visite du chantier"), "The imported event must coexist with existing tenant data.");
 
   for (const resource of ["inbound-requests", "communications", "calendar-events"]) {
     const crossTenant = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/${resource}`, { headers: { Cookie: cookieB } });
