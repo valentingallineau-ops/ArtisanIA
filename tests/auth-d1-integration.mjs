@@ -351,8 +351,9 @@ try {
     body: JSON.stringify({ confirm_import: true, plan_digest: migrationConfirmManifest.plan_digest })
   });
   assert.equal(confirmedMigration.status, 200);
-  assert.equal((await confirmedMigration.json()).importJob.status, "confirmed");
-  assert.equal((await confirmedMigration.json()).importStarted, false);
+  const confirmedMigrationPayload = await confirmedMigration.json();
+  assert.equal(confirmedMigrationPayload.importJob.status, "confirmed");
+  assert.equal(confirmedMigrationPayload.importStarted, false);
   const repeatedConfirmation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
     method: "POST",
     headers: { "content-type": "application/json", Cookie: cookieA },
