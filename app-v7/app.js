@@ -210,8 +210,19 @@
         invalid_credentials: "Email ou mot de passe incorrect.",
         forbidden: "Votre rôle ne permet pas cette action.",
         not_found: "Cet élément n'est pas accessible dans cet espace.",
-        rate_limit_exceeded: "Trop de tentatives. Réessayez plus tard."
+        rate_limit_exceeded: "Trop de tentatives. Réessayez plus tard.",
+        migration_admin_required: "Seul le propriétaire ou un administrateur de l'entreprise peut lancer la migration.",
+        migration_plan_not_ready: "Le plan de migration n'est pas validé ; aucune donnée n'a été importée.",
+        migration_batch_checksum_mismatch: "Le contrôle d'intégrité d'un lot a échoué. Ce lot n'a pas été enregistré.",
+        migration_batch_number_conflict: "Un numéro de lot a déjà été utilisé avec un contenu différent.",
+        migration_collection_count_exceeded: "Le nombre de fiches dépasse celui de l'aperçu confirmé.",
+        migration_identity_type_conflict: "Un identifiant historique est déjà associé à un autre type de fiche.",
+        migration_batch_write_failed: "L'enregistrement du lot a échoué. La transaction a été annulée.",
+        migration_job_not_executable: "Ce dossier n'est pas dans un état permettant le transfert."
       };
+      if (payload.error === "invalid_migration_record" && Array.isArray(payload.reasons)) {
+        throw new Error("Certaines fiches ne respectent pas les règles d'import : " + payload.reasons.filter(Boolean).join(", "));
+      }
       throw new Error(messages[payload.error] || payload.message || "La demande n'a pas abouti (" + response.status + ").");
     }
     return payload;
