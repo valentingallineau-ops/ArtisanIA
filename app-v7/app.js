@@ -622,7 +622,8 @@
       window.artisaniaLastMigrationPlan = plan;
       window.artisaniaLastMigrationReport = report;
       renderMigrationNormalization(plan, report);
-      const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 && plan.collections &&
+      const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 &&
+        ["owner", "admin"].includes(state.tenant?.role) && plan.collections &&
         ((plan.collections.clients || []).length + (plan.collections.prospects || []).length > 0));
       transferButton.hidden = !transferable;
       transferButton.disabled = !transferable;
