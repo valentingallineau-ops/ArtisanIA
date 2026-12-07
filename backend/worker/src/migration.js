@@ -106,10 +106,18 @@ function validLegacyRecord(record, collection) {
   if (!object(record)) return "record_must_be_object";
   if (record.source_key !== "artisania.business.v2") return "unsupported_source_key";
   if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
-  if (typeof record.name !== "string" || !record.name.trim() || record.name.trim().length > 200) return "invalid_name";
-  const limits = collection === "clients"
-    ? { address: 500, phone: 80, email: 254, notes: 5000 }
-    : { phone: 80, email: 254, origin: 120, need: 3000, status: 80, next_contact_at: 64, notes: 5000 };
+  const requiredName = collection === "jobs" ? "title" : "name";
+  if (typeof record[requiredName] !== "string" || !record[requiredName].trim() || record[requiredName].trim().length > 200) {
+    return "invalid_" + requiredName;
+  }
+  const limitsByCollection = {
+    clients: { address: 500, phone: 80, email: 254, notes: 5000 },
+    prospects: { phone: 80, email: 254, origin: 120, need: 3000, status: 80, next_contact_at: 64, notes: 5000 },
+    suppliers: { category: 120, contact: 120, phone: 80, email: 254, website: 500, terms: 2000, notes: 5000 },
+    jobs: { client_legacy_id: 200, address: 500, status: 80, start_date: 64, end_date: 64, notes: 5000 }
+  };
+  const limits = limitsByCollection[collection];
+  if (!limits) return "unsupported_collection";
   for (const [field, max] of Object.entries(limits)) {
     const value = record[field];
     if (value !== undefined && value !== null && (typeof value !== "string" || value.length > max)) return "invalid_" + field;
@@ -125,18 +133,21 @@ function validLegacyRecord(record, collection) {
   } catch {
     return "invalid_legacy_payload";
   }
-  const allowed = collection === "clients"
-    ? new Set(["source_key", "legacy_id", "name", "address", "phone", "email", "notes", "created_at", "updated_at", "legacy_payload_json"])
-    : new Set(["source_key", "legacy_id", "name", "phone", "email", "origin", "need", "status", "next_contact_at", "notes", "created_at", "updated_at", "legacy_payload_json"]);
+  const allowedByCollection = {
+    clients: ["source_key", "legacy_id", "name", "address", "phone", "email", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    prospects: ["source_key", "legacy_id", "name", "phone", "email", "origin", "need", "status", "next_contact_at", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    suppliers: ["source_key", "legacy_id", "name", "category", "contact", "phone", "email", "website", "terms", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    jobs: ["source_key", "legacy_id", "client_legacy_id", "title", "address", "status", "start_date", "end_date", "notes", "created_at", "updated_at", "legacy_payload_json"]
+  };
+  const allowed = new Set(allowedByCollection[collection]);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
   return null;
 }
-
-async function importContactBatch(request, tenantId, jobId, user, env) {
+async function importBusinessBatch(request, tenantId, jobId, user, env) {
   const parsed = await readJson(request, 65_536);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
-  if (!object(body) || !["clients", "prospects"].includes(body.collection) ||
+  if (!object(body) || !["clients", "prospects", "suppliers", "jobs"].includes(body.collection) ||
       !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
       !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
       !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
@@ -215,6 +226,16 @@ async function importContactBatch(request, tenantId, jobId, user, env) {
     if (mapped && mapped.target_type !== collection) {
       return json({ error: "migration_identity_type_conflict", legacy_id: record.legacy_id }, 409);
     }
+    let clientTargetId = null;
+    if (collection === "jobs" && record.client_legacy_id) {
+      const clientMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'clients' AND source_id = ? LIMIT 1"
+      ).bind(tenantId, record.client_legacy_id).first();
+      if (!clientMap || clientMap.target_type !== "clients") {
+        return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "client_legacy_id" }, 409);
+      }
+      clientTargetId = clientMap.target_id;
+    }
     const targetId = mapped?.target_id || crypto.randomUUID();
     const recordHash = await sha256Hex(record);
     if (!mapped) {
@@ -224,13 +245,27 @@ async function importContactBatch(request, tenantId, jobId, user, env) {
         ).bind(tenantId, targetId, record.legacy_id, record.name.trim(), record.address || null,
           record.phone || null, record.email || null, record.notes || null,
           record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
-      } else {
+      } else if (collection === "prospects") {
         statements.push(env.DB.prepare(
           "INSERT INTO prospects (tenant_id, id, legacy_id, name, phone, email, origin, need, status, next_contact_at, notes, created_at, updated_at, archived_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"
         ).bind(tenantId, targetId, record.legacy_id, record.name.trim(), record.phone || null,
           record.email || null, record.origin || null, record.need || null, record.status || null,
           record.next_contact_at || null, record.notes || null, record.created_at || now,
           record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "suppliers") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO suppliers (tenant_id, id, legacy_id, name, category, contact, phone, email, website, terms, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, record.name.trim(), record.category || null,
+          record.contact || null, record.phone || null, record.email || null, record.website || null,
+          record.terms || null, record.notes || null, record.created_at || now,
+          record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else {
+        statements.push(env.DB.prepare(
+          "INSERT INTO jobs (tenant_id, id, legacy_id, client_id, title, address, status, start_date, end_date, notes, created_at, updated_at, archived_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, clientTargetId, record.title.trim(),
+          record.address || null, record.status || null, record.start_date || null, record.end_date || null,
+          record.notes || null, record.created_at || now, record.updated_at || record.created_at || now,
+          record.legacy_payload_json));
       }
       statements.push(env.DB.prepare(
         "INSERT INTO migration_id_map (tenant_id, source_key, source_type, source_id, target_type, target_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -250,17 +285,24 @@ async function importContactBatch(request, tenantId, jobId, user, env) {
   ).bind(imported, skipped, now, tenantId, jobId, batchId));
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const otherFirstStageCollection = collection === "clients" ? "prospects" : "clients";
-  const otherFirstStageExpected = Number(manifest.collection_counts?.[otherFirstStageCollection] || 0);
-  const otherFirstStageAggregate = await env.DB.prepare(
-    "SELECT COALESCE(SUM(total_records), 0) AS total FROM import_job_batches WHERE tenant_id = ? AND import_job_id = ? AND collection = ? AND status = 'completed'"
-  ).bind(tenantId, jobId, otherFirstStageCollection).first();
-  const otherFirstStageTotal = Number(otherFirstStageAggregate?.total || 0);
-  const thisFirstStageExpected = Number(manifest.collection_counts?.[collection] || 0);
-  const firstStageComplete = newCollectionTotal === thisFirstStageExpected &&
-    (otherFirstStageExpected === 0 || otherFirstStageTotal === otherFirstStageExpected);
+  const firstStageCollections = ["clients", "prospects", "suppliers", "jobs"];
+  const firstStageTotals = {};
+  for (const key of firstStageCollections) {
+    if (key === collection) {
+      firstStageTotals[key] = newCollectionTotal;
+    } else {
+      const result = await env.DB.prepare(
+        "SELECT COALESCE(SUM(total_records), 0) AS total FROM import_job_batches WHERE tenant_id = ? AND import_job_id = ? AND collection = ? AND status = 'completed'"
+      ).bind(tenantId, jobId, key).first();
+      firstStageTotals[key] = Number(result?.total || 0);
+    }
+  }
+  const firstStageComplete = firstStageCollections.every(key => {
+    const expectedCount = Number(manifest.collection_counts?.[key] || 0);
+    return expectedCount === 0 || firstStageTotals[key] === expectedCount;
+  });
   const otherCollectionsRemain = Object.entries(manifest.collection_counts || {}).some(([key, count]) =>
-    Number(count) > 0 && !["clients", "prospects"].includes(key));
+    Number(count) > 0 && !firstStageCollections.includes(key));
   const nextStatus = firstStageComplete && !otherCollectionsRemain ? "completed" : "running";
   statements.push(env.DB.prepare(
     "UPDATE import_jobs SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND status IN ('confirmed','running')"
@@ -351,7 +393,7 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
   }
 
   if (action === "batches" && request.method === "POST") {
-    return importContactBatch(request, tenantId, jobId, user, env);
+    return importBusinessBatch(request, tenantId, jobId, user, env);
   }
 
   if (action === "confirm" && request.method === "POST") {
