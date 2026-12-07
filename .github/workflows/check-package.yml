@@ -130,7 +130,7 @@ jobs:
       - name: Run V6 contact agent test
         run: node tests/contact-agent-v6.cjs
       - name: Build ZIP package
-        run: zip -r ArtisanIA-V7-platform-prototype.zip README_V5.md README_V6.md README_V7.md index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js contact-agent-v6.js app-v7 admin-v7 site-v7 backend docs widget tests wrangler.jsonc wrangler.auth-test.jsonc wrangler.auth-migrate.jsonc package.json .dev.vars.example .gitignore
+        run: zip -r ArtisanIA-V7-platform-prototype.zip README_V5.md README_V6.md README_V7.md index.html modules-v2.js documents-v4-core.js documents-v4.js sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png assets/artisania-icon.svg assets/artisania-logo-slogan.svg purchases-v5.1.js communications-v5.2.js cashflow-v5.3.js quality-v5.5.js contact-agent-v6.js app-v7 admin-v7 site-v7 backend docs widget tests wrangler.jsonc wrangler.auth-test.jsonc wrangler.auth-closed-test.jsonc wrangler.auth-migrate.jsonc package.json .dev.vars.example .gitignore
       - uses: actions/upload-artifact@v4
         with:
           name: ArtisanIA-V7-platform-prototype
