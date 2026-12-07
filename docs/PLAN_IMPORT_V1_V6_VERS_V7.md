@@ -1,0 +1,104 @@
+# ArtisanIA V7 — plan d'implémentation de l'import V1–V6
+
+Date : 7 décembre 2026  
+Branche : `platform/v7-cloud-foundation`  
+Statut : spécification technique ; aucun import réel n'est déclenché par ce document.
+
+## 1. État de départ vérifié
+
+Le prototype sait actuellement :
+- analyser une sauvegarde V1–V6 dans le navigateur sans modifier les sources ;
+- produire un plan normalisé et un manifeste ;
+- créer un dossier d'import `preview` côté API ;
+- consulter, annuler et confirmer ce dossier ;
+- contrôler le rôle `owner/admin`, le digest déclaré, l'état du plan et l'accusé de revue ;
+- journaliser confirmation et annulation de façon atomique.
+
+La confirmation signifie uniquement que l'utilisateur autorise le plan. Elle ne lance pas encore de transfert.
+
+Les tables `import_job_batches`, `import_job_records` et `migration_id_map` existent déjà pour préparer un traitement reprenable. Le normaliseur fournit les collections normalisées, les identifiants historiques, les références historiques et les payloads d'origine.
+
+## 2. Règle de sécurité
+
+Ne jamais importer directement depuis le navigateur vers D1. Le navigateur envoie des lots à l'API ; l'API valide, vérifie les relations, crée les identifiants cibles et écrit dans D1.
+
+Les données locales V1–V6 restent intactes. Aucun effacement, remplacement ou basculement automatique n'est autorisé.
+
+## 3. Étapes de réalisation
+
+### Étape A — contrat de transfert et empreintes vérifiables
+
+- Définir une représentation canonique stable des lots (UTF-8, ordre des clés déterministe, valeurs nulles explicites).
+- Calculer côté client une empreinte SHA-256 pour chaque lot et une empreinte globale déterministe du plan.
+- Recalculer côté Worker l'empreinte de chaque lot reçu ; rejeter toute divergence.
+- Enregistrer les métadonnées des lots et les empreintes avant de permettre leur exécution.
+- Vérifier que le nombre d'éléments par collection correspond au manifeste confirmé.
+- Refuser un lot inconnu, une collection hors liste, un doublon de numéro de lot ou un lot associé à un autre dossier.
+
+Important : le contrôle actuel compare le digest transmis au digest stocké dans le manifeste. Il ne prouve pas encore que les données transférées correspondent à ce digest. Cette étape doit corriger cette limite avant toute écriture métier.
+
+### Étape B — premier périmètre : clients et prospects
+
+Commencer par deux collections seulement :
+- `clients`
+- `prospects`
+
+Pour chaque élément :
+- exiger un identifiant historique non vide et un nom valide ;
+- appliquer des limites de taille aux champs texte ;
+- générer un identifiant cible côté serveur ;
+- conserver le `legacy_id` et le `legacy_payload_json` ;
+- enregistrer la correspondance dans `migration_id_map` ;
+- utiliser une clé d'idempotence tenant + source + collection + identifiant historique ;
+- ne jamais fusionner automatiquement deux personnes sur la seule base de leur nom, téléphone ou email.
+
+Un nouvel essai du même lot doit retrouver les correspondances déjà créées, sans dupliquer les clients ou prospects.
+
+### Étape C — reprise et audit
+
+- Traiter un lot dans une transaction D1 cohérente : enregistrements, correspondances, statut des lignes et audit.
+- Si un lot échoue, ne pas annoncer sa réussite ; conserver un état reprenable.
+- Reprendre uniquement les lignes non terminées après vérification des empreintes.
+- Exposer un état de progression sans données personnelles superflues.
+- Terminer le dossier uniquement lorsque toutes les collections attendues sont traitées et contrôlées.
+
+### Étape D — relations et collections suivantes
+
+Ordre proposé, après validation de clients/prospects :
+1. chantiers et fournisseurs ;
+2. tâches, actions, événements et notes ;
+3. devis, lignes, factures, paiements et dépenses ;
+4. communications et demandes entrantes ;
+5. tarifs, matériaux et achats ;
+6. mémoire structurée ;
+7. documents et fichiers binaires via stockage privé dédié.
+
+Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
+
+## 4. Tests obligatoires avant activation
+
+- lot valide et empreinte valide ;
+- empreinte altérée ou contenu modifié ;
+- collection non autorisée ;
+- dossier non confirmé ou annulé ;
+- rôle insuffisant et accès inter-tenant ;
+- doublon historique dans un lot ;
+- répétition du même lot (idempotence) ;
+- interruption après écriture puis reprise ;
+- référence manquante ou référence vers un autre tenant ;
+- échec d'une écriture : absence d'état partiellement annoncé comme réussi ;
+- comptages finaux comparés au manifeste.
+
+Les tests doivent utiliser deux entreprises fictives et ne jamais toucher à des données réelles.
+
+## 5. Conditions de livraison
+
+La première tranche (clients/prospects) ne sera considérée comme terminée qu'après :
+- tests unitaires et tests D1 d'intégration verts ;
+- tests de sécurité tenant et permissions verts ;
+- test de reprise/idempotence réussi ;
+- rapport de résultat vérifiable ;
+- conservation intacte des sauvegardes sources ;
+- pipeline complet de validation et packaging vert.
+
+Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
