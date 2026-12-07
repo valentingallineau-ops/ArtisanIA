@@ -165,7 +165,9 @@ En développement, les fichiers restent dans un stockage local simulé.
 8. Confirmation explicite de l'utilisateur avant toute bascule vers le cloud.
 9. Conservation des données locales et d'une sauvegarde exportable.
 
-Aucun effacement automatique des données locales.
+État du prototype : l'API sait créer, consulter, annuler et confirmer un aperçu. La confirmation est réservée aux rôles owner/admin, compare l'empreinte SHA-256 du plan, bloque les plans contenant des erreurs et exige un accusé de revue si des avertissements sont présents. Elle est idempotente et journalisée. **Elle enregistre uniquement le consentement : aucun enregistrement métier ni fichier n'est encore importé.**
+
+Prochaines étapes obligatoires : transfert par lots reprenable, contrôle serveur des relations avant écriture, correspondance d'identifiants idempotente, stockage privé des documents et rapport de reprise. Aucun effacement automatique des données locales.
 
 ## 11. Sauvegardes, confidentialité et lancement
 
