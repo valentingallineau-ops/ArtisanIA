@@ -316,10 +316,107 @@ try {
   const migrationCrossTenant = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}`, { headers: { Cookie: cookieB } });
   assert.equal(migrationCrossTenant.status, 404, "Another tenant must not read migration previews.");
 
+  const migrationConfirmManifest = {
+    ...migrationManifest,
+    plan_digest: "b".repeat(64)
+  };
+  const migrationConfirmCreate = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest: migrationConfirmManifest })
+  });
+  assert.equal(migrationConfirmCreate.status, 201);
+  const migrationConfirmJob = (await migrationConfirmCreate.json()).importJob;
+  const changedPlanConfirm = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: "c".repeat(64) })
+  });
+  assert.equal(changedPlanConfirm.status, 409, "Confirmation must be bound to the exact preview fingerprint.");
+  const implicitConfirm = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: false, plan_digest: migrationConfirmManifest.plan_digest })
+  });
+  assert.equal(implicitConfirm.status, 400, "Confirmation must be an explicit user action.");
+  const migrationCrossTenantConfirm = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ confirm_import: true, plan_digest: migrationConfirmManifest.plan_digest })
+  });
+  assert.equal(migrationCrossTenantConfirm.status, 404, "Another tenant must not confirm a migration preview.");
+  const confirmedMigration = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: migrationConfirmManifest.plan_digest })
+  });
+  assert.equal(confirmedMigration.status, 200);
+  assert.equal((await confirmedMigration.json()).importJob.status, "confirmed");
+  assert.equal((await confirmedMigration.json()).importStarted, false);
+  const repeatedConfirmation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationConfirmJob.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: migrationConfirmManifest.plan_digest })
+  });
+  assert.equal(repeatedConfirmation.status, 200, "The same confirmation must be idempotent.");
+  assert.equal((await repeatedConfirmation.json()).alreadyConfirmed, true);
+
+  const reviewManifest = {
+    ...migrationManifest,
+    plan_digest: "d".repeat(64),
+    requires_review: true,
+    warning_count: 1
+  };
+  const reviewPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest: reviewManifest })
+  });
+  assert.equal(reviewPreviewResponse.status, 201);
+  const reviewPreview = (await reviewPreviewResponse.json()).importJob;
+  const unreviewedConfirmation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${reviewPreview.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: reviewManifest.plan_digest })
+  });
+  assert.equal(unreviewedConfirmation.status, 409, "Warnings require explicit acknowledgement.");
+  const reviewedConfirmation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${reviewPreview.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, review_acknowledged: true, plan_digest: reviewManifest.plan_digest })
+  });
+  assert.equal(reviewedConfirmation.status, 200);
+
+  const blockedManifest = {
+    ...migrationManifest,
+    plan_digest: "e".repeat(64),
+    ready_for_import: false,
+    error_count: 1
+  };
+  const blockedPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest: blockedManifest })
+  });
+  assert.equal(blockedPreviewResponse.status, 201);
+  const blockedPreview = (await blockedPreviewResponse.json()).importJob;
+  const blockedConfirmation = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${blockedPreview.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ confirm_import: true, plan_digest: blockedManifest.plan_digest })
+  });
+  assert.equal(blockedConfirmation.status, 409, "A plan containing errors must never be confirmed.");
+
   executeLocalSql("INSERT INTO memberships(tenant_id,user_id,role,status,created_at,updated_at) VALUES ('" +
     tenantA.id + "','" + profileB.user.id + "','member','active','" + nowForRole + "','" + nowForRole + "')");
   const migrationMemberDenied = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, { headers: { Cookie: cookieB } });
   assert.equal(migrationMemberDenied.status, 403, "Only tenant owners and admins may manage migrations.");
+  const migrationMemberConfirmDenied = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}/confirm`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieB },
+    body: JSON.stringify({ confirm_import: true, plan_digest: migrationManifest.plan_digest })
+  });
+  assert.equal(migrationMemberConfirmDenied.status, 403, "A tenant member must not confirm a migration.");
   executeLocalSql("DELETE FROM memberships WHERE tenant_id='" + tenantA.id + "' AND user_id='" + profileB.user.id + "'");
 
   const migrationCancel = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}/cancel`, {
