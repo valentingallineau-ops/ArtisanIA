@@ -453,6 +453,39 @@ try {
   });
   assert.equal(invalidMigrationPreview.status, 400);
 
+  const invalidDigestPreview = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({
+      source_format: "artisania-v1-v6-full-backup",
+      source_version: "1",
+      manifest: { ...migrationManifest, plan_digest: "not-a-sha256-digest" }
+    })
+  });
+  assert.equal(invalidDigestPreview.status, 400, "The preview must reject malformed plan fingerprints.");
+
+  const invalidCollectionPreview = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({
+      source_format: "artisania-v1-v6-full-backup",
+      source_version: "1",
+      manifest: { ...migrationManifest, collection_counts: { clients: 1, arbitraryTable: 1 } }
+    })
+  });
+  assert.equal(invalidCollectionPreview.status, 400, "The preview must reject collections outside the allowlist.");
+
+  const invalidCountPreview = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
+    method: "POST",
+    headers: { "content-type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({
+      source_format: "artisania-v1-v6-full-backup",
+      source_version: "1",
+      manifest: { ...migrationManifest, source_count: -1 }
+    })
+  });
+  assert.equal(invalidCountPreview.status, 400, "The preview must reject negative collection counts.");
+
   console.log("auth-test: testing tenant-scoped client endpoints");
   const createdClient = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/clients`, {
     method: "POST",
