@@ -172,6 +172,20 @@
     return new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
   }
 
+  function canonicalJSON(value) {
+    if (Array.isArray(value)) return "[" + value.map(canonicalJSON).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalJSON(value[key])).join(",") + "}";
+    }
+    return JSON.stringify(value);
+  }
+
+  async function sha256Hex(value) {
+    const bytes = new TextEncoder().encode(typeof value === "string" ? value : canonicalJSON(value));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     let body = options.body;
@@ -505,6 +519,13 @@
     const summary = $("#migration-summary");
     const rows = $("#migration-table-body");
     const diagnostics = $("#migration-diagnostics");
+    const transferButton = $("#migration-transfer-button");
+    transferButton.hidden = true;
+    transferButton.disabled = true;
+    transferButton.textContent = "Transférer les clients et prospects";
+    showMessage($("#migration-transfer-status"), "");
+    window.artisaniaLastMigrationPlan = null;
+    window.artisaniaActiveMigrationJob = null;
     summary.hidden = true;
     rows.replaceChildren();
     diagnostics.replaceChildren();
@@ -589,10 +610,140 @@
         diagnostics.appendChild(testNote);
       }
       const plan = await buildMigrationPlan(files);
+      window.artisaniaLastMigrationPlan = plan;
+      window.artisaniaLastMigrationReport = report;
       renderMigrationNormalization(plan, report);
-      showMessage(message, "Analyse et conversion préparatoire terminées en lecture seule. Aucun transfert n'a été effectué.", true);
+      const transferable = Boolean(plan && plan.readyForImport && plan.collections &&
+        ((plan.collections.clients || []).length + (plan.collections.prospects || []).length > 0));
+      transferButton.hidden = !transferable;
+      transferButton.disabled = !transferable;
+      showMessage(message, "Analyse et conversion préparatoire terminées. Aucun transfert n'a été effectué.", true);
     } catch (error) {
       showMessage(message, error.message || "Impossible d'analyser les sources locales.");
+    }
+  }
+
+  async function runMigrationTransfer() {
+    const button = $("#migration-transfer-button");
+    const status = $("#migration-transfer-status");
+    const plan = window.artisaniaLastMigrationPlan;
+    const report = window.artisaniaLastMigrationReport;
+    if (!state.tenant?.id || !plan?.readyForImport || !plan.collections) {
+      showMessage(status, "Aucune préparation valide n'est disponible pour le transfert.");
+      return;
+    }
+    const tenantId = state.tenant.id;
+    const digestSource = {
+      sourceFormat: plan.sourceFormat,
+      sourceVersion: plan.sourceVersion,
+      createdAt: plan.createdAt,
+      collections: plan.collections,
+      companySettings: plan.companySettings,
+      agentSettings: plan.agentSettings,
+      excludedExamples: plan.excludedExamples,
+      issues: plan.issues,
+      stats: plan.stats
+    };
+    const planDigest = await sha256Hex(digestSource);
+    let active = window.artisaniaActiveMigrationJob;
+    if (active && (active.tenantId !== tenantId || active.planDigest !== planDigest)) {
+      active = null;
+      window.artisaniaActiveMigrationJob = null;
+    }
+
+    const clientCount = (plan.collections.clients || []).length;
+    const prospectCount = (plan.collections.prospects || []).length;
+    const warningText = plan.requiresReview
+      ? "\n\nLe plan contient des avertissements. En confirmant, tu reconnais les avoir examinés."
+      : "";
+    const prompt = active
+      ? "Reprendre le transfert interrompu des clients et prospects ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
+      : "Confirmer le transfert vers l'espace V7 de " + clientCount + " client(s) et " +
+        prospectCount + " prospect(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
+        "Les données locales V1–V6 ne seront ni effacées ni modifiées." + warningText;
+    if (!window.confirm(prompt)) return;
+
+    button.disabled = true;
+    button.textContent = active ? "Reprise du transfert…" : "Préparation du transfert…";
+    showMessage(status, "Préparation du transfert sécurisé…");
+    try {
+      const base = "/api/v1/tenants/" + encodeURIComponent(tenantId) + "/import-jobs";
+      if (!active) {
+        const collectionCounts = Object.fromEntries(
+          Object.entries(plan.collections).map(([key, rows]) => [key, Array.isArray(rows) ? rows.length : 0])
+        );
+        const manifest = {
+          plan_digest: planDigest,
+          ready_for_import: plan.readyForImport === true,
+          requires_review: plan.requiresReview === true,
+          source_count: Array.isArray(report?.sources) ? report.sources.length : 0,
+          document_count: collectionCounts.documents || 0,
+          document_blob_count: Array.isArray(plan.documentBlobs) ? plan.documentBlobs.length : 0,
+          error_count: Number(plan.errorCount || 0),
+          warning_count: Number(plan.warningCount || 0),
+          source_conflict_count: Array.isArray(plan.sourceConflicts) ? plan.sourceConflicts.length : 0,
+          excluded_examples_count: Array.isArray(plan.excludedExamples) ? plan.excludedExamples.length : 0,
+          collection_counts: collectionCounts
+        };
+        const preview = await api(base, {
+          method: "POST",
+          body: { source_format: "artisania-v1-v6-full-backup", source_version: "1", manifest }
+        });
+        active = { tenantId, id: preview.importJob.id, planDigest, confirmed: false };
+        window.artisaniaActiveMigrationJob = active;
+      }
+      if (!active.confirmed) {
+        await api(base + "/" + encodeURIComponent(active.id) + "/confirm", {
+          method: "POST",
+          body: {
+            confirm_import: true,
+            plan_digest: planDigest,
+            review_acknowledged: plan.requiresReview === true
+          }
+        });
+        active.confirmed = true;
+      }
+
+      let batchNumber = 1;
+      const totals = { clients: { imported: 0, skipped: 0 }, prospects: { imported: 0, skipped: 0 } };
+      for (const collection of ["clients", "prospects"]) {
+        const records = plan.collections[collection] || [];
+        for (let offset = 0; offset < records.length; offset += 4) {
+          const chunk = records.slice(offset, offset + 4);
+          const result = await api(base + "/" + encodeURIComponent(active.id) + "/batches", {
+            method: "POST",
+            body: {
+              collection,
+              batch_number: batchNumber++,
+              records: chunk,
+              checksum_sha256: await sha256Hex(chunk)
+            }
+          });
+          totals[collection].imported += Number(result.batch?.imported_records || 0);
+          totals[collection].skipped += Number(result.batch?.skipped_records || 0);
+        }
+      }
+
+      const importedTotal = totals.clients.imported + totals.prospects.imported;
+      const skippedTotal = totals.clients.skipped + totals.prospects.skipped;
+      const remaining = Object.entries(plan.collections).filter(([key, rows]) =>
+        !["clients", "prospects"].includes(key) && Array.isArray(rows) && rows.length > 0
+      ).reduce((sum, [, rows]) => sum + rows.length, 0);
+      button.textContent = "Première étape du transfert terminée";
+      button.disabled = true;
+      showMessage(status,
+        importedTotal + " fiche(s) importée(s), " + skippedTotal +
+        " déjà présentes et non dupliquées. " +
+        (remaining ? remaining + " autre(s) élément(s) restent à migrer dans les prochaines étapes." :
+          "Les clients et prospects sont maintenant dans l'espace V7.") +
+        " Les données locales V1–V6 sont conservées.", true);
+      active.completed = true;
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Reprendre le transfert interrompu";
+      showMessage(status,
+        (error.message || "Le transfert a été interrompu.") +
+        " Le dossier et les lots déjà enregistrés sont conservés ; relancer reprendra sans dupliquer les lots terminés.");
     }
   }
 
@@ -911,6 +1062,7 @@
   $("#tenant-switcher").addEventListener("change", event => setTenant(event.target.value));
   $("#refresh-button").addEventListener("click", () => setView(state.view));
   $("#migration-scan-local").addEventListener("click", () => runMigrationScan());
+  $("#migration-transfer-button").addEventListener("click", () => runMigrationTransfer());
   $("#migration-file").addEventListener("change", event => {
     const files = Array.from(event.currentTarget.files || []);
     runMigrationScan(files);
