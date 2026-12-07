@@ -644,13 +644,13 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
           record.legacy_payload_json));
       } else if (collection === "brainEntities") {
         statements.push(env.DB.prepare(
-          "INSERT INTO brain_entities (tenant_id, id, entity_type, source_type, source_id, data_json, confidence, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO brain_entities (tenant_id, id, entity_type, source_type, source_id, data_json, confidence, status, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ).bind(tenantId, targetId, record.entity_type.trim(), record.source_type || null, record.source_id || null,
-          record.data_json, record.confidence ?? 1, record.status || "confirmed", now, now));
+          record.data_json, record.confidence ?? 1, record.status || "confirmed", now, now, record.legacy_payload_json));
       } else if (collection === "brainLinks") {
         statements.push(env.DB.prepare(
-          "INSERT INTO brain_links (tenant_id, id, from_entity_id, to_entity_id, link_type, created_at) VALUES (?, ?, ?, ?, ?, ?)"
-        ).bind(tenantId, targetId, fromBrainTargetId, toBrainTargetId, record.link_type.trim(), now));
+          "INSERT INTO brain_links (tenant_id, id, from_entity_id, to_entity_id, link_type, created_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, fromBrainTargetId, toBrainTargetId, record.link_type.trim(), now, record.legacy_payload_json));
       } else if (collection === "communications") {
         statements.push(env.DB.prepare(
           "INSERT INTO communications (tenant_id, id, legacy_id, client_id, prospect_id, contact_name_snapshot, communication_type, communication_date, subject, body, follow_up_date, follow_up_done, task_id, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
