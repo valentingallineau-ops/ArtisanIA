@@ -8,7 +8,7 @@
     "api:test:d1": "node tests/auth-d1-integration.mjs",
     "migration:test": "node --test tests/migration-v1-v6.test.cjs",
     "db:migrate:local": "wrangler d1 migrations apply artisania-local --local",
-    "schema:test": "python3 tests/d1_schema_smoke.py"
+    "schema:test": "python tests/d1_schema_smoke.py"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
