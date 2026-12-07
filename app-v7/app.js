@@ -189,7 +189,8 @@
   async function api(path, options = {}) {
     const headers = new Headers(options.headers || {});
     let body = options.body;
-    if (body !== undefined && typeof body !== "string") {
+    const isBinaryBody = body instanceof ArrayBuffer || ArrayBuffer.isView(body);
+    if (body !== undefined && typeof body !== "string" && !isBinaryBody) {
       headers.set("Content-Type", "application/json");
       body = JSON.stringify(body);
     }
@@ -636,7 +637,7 @@
       renderMigrationNormalization(plan, report);
       const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 &&
         ["owner", "admin"].includes(state.tenant?.role) && plan.collections &&
-        ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"].some(key => (plan.collections[key] || []).length > 0));
+        ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"].some(key => (plan.collections[key] || []).length > 0));
       transferButton.hidden = !transferable;
       transferButton.disabled = !transferable;
       showMessage(message, "Analyse et conversion préparatoire terminées. Aucun transfert n'a été effectué.", true);
@@ -775,8 +776,8 @@
       }
 
       let batchNumber = 1;
-      const totals = Object.fromEntries(["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"].map(key => [key, { imported: 0, skipped: 0 }]));
-      for (const collection of ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"]) {
+      const totals = Object.fromEntries(["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"].map(key => [key, { imported: 0, skipped: 0 }]));
+      for (const collection of ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"]) {
         const records = plan.collections[collection] || [];
         for (let offset = 0; offset < records.length; offset += 4) {
           const chunk = records.slice(offset, offset + 4);
@@ -797,7 +798,7 @@
       const importedTotal = Object.values(totals).reduce((sum, value) => sum + value.imported, 0);
       const skippedTotal = Object.values(totals).reduce((sum, value) => sum + value.skipped, 0);
       const remaining = Object.entries(plan.collections).filter(([key, rows]) =>
-        !["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"].includes(key) && Array.isArray(rows) && rows.length > 0
+        !["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"].includes(key) && Array.isArray(rows) && rows.length > 0
       ).reduce((sum, [, rows]) => sum + rows.length, 0);
       button.textContent = "Transfert métier et financier terminé";
       button.disabled = true;
@@ -805,7 +806,7 @@
         importedTotal + " fiche(s) importée(s), " + skippedTotal +
         " déjà présentes et non dupliquées. " +
         (remaining ? remaining + " autre(s) élément(s) restent à migrer dans les prochaines étapes." :
-          "Les clients, prospects, fournisseurs, chantiers, tâches, catalogues, achats, devis, factures, paiements, dépenses, mouvements bancaires, communications et demandes entrantes sont maintenant dans l'espace V7.") +
+          "Les clients, prospects, fournisseurs, chantiers, tâches, catalogues, achats, devis, factures, paiements, dépenses, mouvements bancaires, communications, demandes entrantes, mémoire et documents sont maintenant dans l'espace V7.") +
         " Les données locales V1–V6 sont conservées.", true);
       active.completed = true;
       persistMigrationResume(active);
