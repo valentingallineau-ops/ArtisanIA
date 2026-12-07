@@ -508,7 +508,7 @@ try {
     body: JSON.stringify(jobBatch)
   });
   assert.equal(jobBatchResponse.status, 201, `Job batch must import: ${await jobBatchResponse.clone().text()}`);
-  assert.equal((await jobBatchResponse.json()).importJob.status, "running", "The migration remains open while tasks, events and notes remain.");
+  assert.equal((await jobBatchResponse.json()).importJob.status, "running", "The migration remains open while tasks, task actions, events and notes remain.");
 
   const relatedRecords = [
     { collection: "tasks", batch_number: 5, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Appeler le client", due_date: "2026-12-09", priority: "high", status: "todo", notes: "Tâche migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-task-import-1", title: "Appeler le client" }) }] },
@@ -516,6 +516,16 @@ try {
     { collection: "calendarEvents", batch_number: 7, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-event-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Visite du chantier", event_date: "2026-12-10", event_time: "09:30", place: "Sur place", status: "planned", notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-event-import-1", title: "Visite du chantier" }) }] },
     { collection: "notes", batch_number: 8, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] }
   ];
+  const invalidTaskAction = {
+    collection: "taskActions", batch_number: 6,
+    records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-action-invalid", parent_legacy_id: "missing-task", title: "Action sans parent", legacy_payload_json: JSON.stringify({ title: "Action sans parent" }) }]
+  };
+  invalidTaskAction.checksum_sha256 = checksum(invalidTaskAction.records);
+  const unresolvedTaskAction = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST", headers: { "content-type": "application/json", Cookie: cookieA }, body: JSON.stringify(invalidTaskAction)
+  });
+  assert.equal(unresolvedTaskAction.status, 409, "A task action must not be imported without its parent task mapping.");
+
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
     const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
@@ -543,7 +553,7 @@ try {
   const importedNoteRow = executeLocalSql("SELECT COUNT(*) AS count FROM notes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-note-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')");
   assert.match(importedNoteRow, /"count":\s*1/, "The imported note must preserve its client relation.");
   const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1')");
-  assert.match(importedMapping, /"count":\s*8/, "All seven legacy IDs must be mapped exactly once.");
+  assert.match(importedMapping, /"count":\s*8/, "All eight legacy IDs must be mapped exactly once.");
 
   const reviewManifest = {
     ...migrationManifest,
