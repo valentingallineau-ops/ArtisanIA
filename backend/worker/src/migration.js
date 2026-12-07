@@ -184,18 +184,22 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
     }
 
     const now = new Date().toISOString();
-    const updated = await env.DB.prepare(
-      "UPDATE import_jobs SET status = 'confirmed', updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'preview' AND json_extract(manifest_json, '$.plan_digest') = ?"
-    ).bind(now, tenantId, jobId, storedDigest).run();
-    if (!updated.meta?.changes) {
+    // Keep the state transition and its audit event in one D1 transaction.
+    // The audit INSERT runs only when the conditional UPDATE changed one row.
+    const confirmationResults = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE import_jobs SET status = 'confirmed', updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'preview' AND json_extract(manifest_json, '$.plan_digest') = ?"
+      ).bind(now, tenantId, jobId, storedDigest),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) SELECT ?, ?, ?, 'migration.preview_confirmed', 'import_job', ?, ?, ? WHERE changes() > 0"
+      ).bind(crypto.randomUUID(), tenantId, user.id, jobId, JSON.stringify({
+        plan_digest: storedDigest,
+        review_acknowledged: manifest.requires_review === true
+      }), now)
+    ]);
+    if (!confirmationResults[0]?.meta?.changes) {
       return json({ error: "migration_job_state_changed" }, 409);
     }
-    await env.DB.prepare(
-      "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'migration.preview_confirmed', 'import_job', ?, ?, ?)"
-    ).bind(crypto.randomUUID(), tenantId, user.id, jobId, JSON.stringify({
-      plan_digest: storedDigest,
-      review_acknowledged: manifest.requires_review === true
-    }), now).run();
 
     // Confirmation records consent only. It does not upload data or start an import.
     return json({ importJob: { id: jobId, status: "confirmed", plan_digest: storedDigest }, importStarted: false });
