@@ -536,24 +536,21 @@ try {
   const completedImport = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}`, { headers: { Cookie: cookieA } });
   assert.equal((await completedImport.json()).importJob.status, "completed", "All eight first-stage collections must complete the migration.");
 
-  const importedClientRow = executeLocalSql("SELECT COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1'");
-  assert.match(importedClientRow, /"count":\s*1/, "The imported client must be persisted in D1.");
-  const importedProspectRow = executeLocalSql("SELECT COUNT(*) AS count FROM prospects WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-prospect-import-1'");
-  assert.match(importedProspectRow, /"count":\s*1/, "The imported prospect must be persisted in D1.");
-  const importedSupplierRow = executeLocalSql("SELECT COUNT(*) AS count FROM suppliers WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-supplier-import-1'");
-  assert.match(importedSupplierRow, /"count":\s*1/, "The imported supplier must be persisted in D1.");
-  const importedJobRow = executeLocalSql("SELECT COUNT(*) AS count FROM jobs WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-job-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')");
-  assert.match(importedJobRow, /"count":\s*1/, "The imported job must be linked to the mapped client.");
-  const importedTaskRow = executeLocalSql("SELECT COUNT(*) AS count FROM tasks WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')");
-  assert.match(importedTaskRow, /"count":\s*1/, "The imported task must preserve client and job relations.");
-  const importedTaskActionRow = executeLocalSql("SELECT COUNT(*) AS count FROM task_actions WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-action-import-1' AND task_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='tasks' AND source_id='legacy-task-import-1')");
-  assert.match(importedTaskActionRow, /"count":\s*1/, "The imported task action must remain linked to its parent task.");
-  const importedEventRow = executeLocalSql("SELECT COUNT(*) AS count FROM calendar_events WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-event-import-1' AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')");
-  assert.match(importedEventRow, /"count":\s*1/, "The imported calendar event must preserve its job relation.");
-  const importedNoteRow = executeLocalSql("SELECT COUNT(*) AS count FROM notes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-note-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')");
-  assert.match(importedNoteRow, /"count":\s*1/, "The imported note must preserve its client relation.");
-  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1')");
-  assert.match(importedMapping, /"count":\s*8/, "All eight legacy IDs must be mapped exactly once.");
+  const importedRows = executeLocalSql(
+    "SELECT 'client' AS check_name, COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1' " +
+    "UNION ALL SELECT 'prospect', COUNT(*) FROM prospects WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-prospect-import-1' " +
+    "UNION ALL SELECT 'supplier', COUNT(*) FROM suppliers WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-supplier-import-1' " +
+    "UNION ALL SELECT 'job', COUNT(*) FROM jobs WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-job-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') " +
+    "UNION ALL SELECT 'task', COUNT(*) FROM tasks WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1') " +
+    "UNION ALL SELECT 'task_action', COUNT(*) FROM task_actions WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-action-import-1' AND task_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='tasks' AND source_id='legacy-task-import-1') " +
+    "UNION ALL SELECT 'event', COUNT(*) FROM calendar_events WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-event-import-1' AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1') " +
+    "UNION ALL SELECT 'note', COUNT(*) FROM notes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-note-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') " +
+    "UNION ALL SELECT 'mapping', COUNT(*) FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1')"
+  );
+  for (const checkName of ["client", "prospect", "supplier", "job", "task", "task_action", "event", "note", "mapping"]) {
+    assert.match(importedRows, new RegExp('"check_name":\\s*"' + checkName + '"\\s*,\\s*"count":\\s*' + (checkName === "mapping" ? "8" : "1")),
+      "The imported " + checkName + " data and its historical relation must be persisted exactly once.");
+  }
 
   const reviewManifest = {
     ...migrationManifest,
