@@ -781,7 +781,8 @@ async function importDocumentBlob(request, tenantId, jobId, env) {
   if (!env.DOCUMENTS_BUCKET || typeof env.DOCUMENTS_BUCKET.put !== "function") {
     return json({ error: "document_storage_not_configured" }, 503);
   }
-  const legacyId = request.headers.get("x-migration-legacy-id") || "";
+  let legacyId = request.headers.get("x-migration-legacy-id") || "";
+  try { legacyId = decodeURIComponent(legacyId); } catch { return json({ error: "invalid_document_blob_metadata" }, 400); }
   const sourceKey = request.headers.get("x-migration-source-key") || "";
   const declaredSize = Number(request.headers.get("x-migration-size-bytes"));
   const declaredSha = (request.headers.get("x-migration-sha256") || "").toLowerCase();
