@@ -109,7 +109,14 @@ function validLegacyRecord(record, collection) {
     quoteLines: ["artisania.v1", "artisania.business.v2"],
     communications: ["artisania.business.v2", "artisania.communication.v5.2"],
     communicationTemplates: ["artisania.business.v2", "artisania.communication.v5.2"],
-    inboundRequests: ["artisania.contact-agent.v6"]
+    inboundRequests: ["artisania.contact-agent.v6"],
+    priceItems: ["artisania.v1"],
+    materials: ["artisania.business.v2"],
+    purchaseLists: ["artisania.business.v2", "artisania.purchases.v5.1"],
+    purchaseListLines: ["artisania.business.v2", "artisania.purchases.v5.1"],
+    purchaseOrders: ["artisania.business.v2", "artisania.purchases.v5.1"],
+    purchaseOrderLines: ["artisania.business.v2", "artisania.purchases.v5.1"],
+    bankTransactions: ["artisania.business.v2", "artisania.bank.v5.3"]
   };
   const allowedSources = new Set(sourceKeysByCollection[collection] || ["artisania.business.v2"]);
   if (!allowedSources.has(record.source_key)) return "unsupported_source_key";
@@ -120,7 +127,10 @@ function validLegacyRecord(record, collection) {
     jobs: "title", tasks: "title", taskActions: "title",
     calendarEvents: "title", notes: "title",
     quotes: "quote_number", quoteLines: "designation", expenses: "title",
-    communicationTemplates: "name", inboundRequests: "name"
+    communicationTemplates: "name", inboundRequests: "name",
+    priceItems: "label", materials: "name", purchaseLists: "title",
+    purchaseListLines: "title", purchaseOrders: "order_number",
+    purchaseOrderLines: "title", bankTransactions: "description"
   };
   const requiredField = requiredFields[collection];
   if (!requiredField) {
@@ -146,7 +156,14 @@ function validLegacyRecord(record, collection) {
     expenses: { supplier_legacy_id: 200, title: 200, expense_date: 64, category: 120, status: 80, notes: 5000 },
     communications: { client_legacy_id: 200, prospect_legacy_id: 200, contact_name_snapshot: 200, communication_type: 80, communication_date: 64, subject: 300, body: 5000, follow_up_date: 64, task_legacy_id: 200 },
     communicationTemplates: { name: 200, subject: 300, body: 5000 },
-    inboundRequests: { client_legacy_id: 200, prospect_legacy_id: 200, source: 80, name: 200, phone: 80, email: 254, city: 120, address: 500, subject: 300, availability: 300, message: 10000, priority: 80, status: 80, internal_note: 5000, acknowledgement_draft: 5000 }
+    inboundRequests: { client_legacy_id: 200, prospect_legacy_id: 200, source: 80, name: 200, phone: 80, email: 254, city: 120, address: 500, subject: 300, availability: 300, message: 10000, priority: 80, status: 80, internal_note: 5000, acknowledgement_draft: 5000 },
+    priceItems: { category: 120, label: 300, unit: 80 },
+    materials: { supplier_legacy_id: 200, name: 200, reference: 120, category: 120, unit: 80, notes: 5000 },
+    purchaseLists: { job_legacy_id: 200, title: 200, status: 80, notes: 5000 },
+    purchaseListLines: { parent_legacy_id: 200, material_legacy_id: 200, title: 300, reference: 120, unit: 80, supplier_label: 200, note: 2000 },
+    purchaseOrders: { purchase_list_legacy_id: 200, job_legacy_id: 200, supplier_legacy_id: 200, order_number: 80, order_date: 64, status: 80, notes: 5000 },
+    purchaseOrderLines: { parent_legacy_id: 200, material_legacy_id: 200, title: 300, reference: 120, unit: 80, supplier_label: 200, note: 2000 },
+    bankTransactions: { transaction_date: 64, description: 500, category: 120, status: 80, linked_invoice_legacy_id: 200, linked_expense_legacy_id: 200, fingerprint: 200, notes: 5000 }
   };
   const limits = limitsByCollection[collection];
   if (!limits) return "unsupported_collection";
@@ -174,7 +191,12 @@ function validLegacyRecord(record, collection) {
     invoices: { amount_cents: { integer: true, min: 0 } },
     invoicePayments: { amount_cents: { integer: true, min: 0 } },
     expenses: { amount_cents: { integer: true, min: 0 } },
-    communications: { follow_up_done: { integer: true, min: 0, max: 1 } }
+    communications: { follow_up_done: { integer: true, min: 0, max: 1 } },
+    priceItems: { unit_price_cents: { integer: true, min: 0 }, verified: { integer: true, min: 0, max: 1 } },
+    materials: { unit_price_cents: { integer: true, min: 0 } },
+    purchaseListLines: { quantity: { min: 0, max: 1000000 }, unit_price_cents: { integer: true, min: 0 } },
+    purchaseOrderLines: { quantity: { min: 0, max: 1000000 }, unit_price_cents: { integer: true, min: 0 }, received_quantity: { min: 0, max: 1000000 } },
+    bankTransactions: { amount_cents: { integer: true } }
   };
   for (const [field, rule] of Object.entries(numericByCollection[collection] || {})) {
     const value = record[field];
@@ -213,7 +235,14 @@ function validLegacyRecord(record, collection) {
     expenses: ["source_key", "legacy_id", "supplier_legacy_id", "title", "expense_date", "category", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
     communications: ["source_key", "legacy_id", "client_legacy_id", "prospect_legacy_id", "contact_name_snapshot", "communication_type", "communication_date", "subject", "body", "follow_up_date", "follow_up_done", "task_legacy_id", "created_at", "updated_at", "legacy_payload_json"],
     communicationTemplates: ["source_key", "legacy_id", "name", "subject", "body", "created_at", "updated_at", "legacy_payload_json"],
-    inboundRequests: ["source_key", "legacy_id", "client_legacy_id", "prospect_legacy_id", "source", "name", "phone", "email", "city", "address", "subject", "availability", "message", "priority", "status", "internal_note", "acknowledgement_draft", "created_at", "updated_at", "legacy_payload_json"]
+    inboundRequests: ["source_key", "legacy_id", "client_legacy_id", "prospect_legacy_id", "source", "name", "phone", "email", "city", "address", "subject", "availability", "message", "priority", "status", "internal_note", "acknowledgement_draft", "created_at", "updated_at", "legacy_payload_json"],
+    priceItems: ["source_key", "legacy_id", "category", "label", "unit", "unit_price_cents", "verified", "updated_at", "legacy_payload_json"],
+    materials: ["source_key", "legacy_id", "supplier_legacy_id", "name", "reference", "category", "unit", "unit_price_cents", "price_checked_at", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    purchaseLists: ["source_key", "legacy_id", "job_legacy_id", "title", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    purchaseListLines: ["source_key", "legacy_id", "parent_legacy_id", "material_legacy_id", "title", "reference", "unit", "quantity", "unit_price_cents", "supplier_label", "note", "legacy_payload_json"],
+    purchaseOrders: ["source_key", "legacy_id", "purchase_list_legacy_id", "job_legacy_id", "supplier_legacy_id", "order_number", "order_date", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    purchaseOrderLines: ["source_key", "legacy_id", "parent_legacy_id", "material_legacy_id", "title", "reference", "unit", "quantity", "unit_price_cents", "received_quantity", "supplier_label", "note", "legacy_payload_json"],
+    bankTransactions: ["source_key", "legacy_id", "transaction_date", "description", "amount_cents", "category", "status", "linked_invoice_legacy_id", "linked_expense_legacy_id", "fingerprint", "notes", "created_at", "updated_at", "legacy_payload_json"]
   };
   const allowed = new Set(allowedByCollection[collection] || []);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
