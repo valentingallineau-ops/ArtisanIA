@@ -1,0 +1,48 @@
+name: ArtisanIA V7 validation
+
+on:
+  push:
+    branches:
+      - platform/v7-cloud-foundation
+  pull_request:
+    branches:
+      - platform/v7-cloud-foundation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artisania-v7-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests API, D1 et migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # These values are disposable test-only secrets. Wrangler runs in local mode.
+      BETTER_AUTH_SECRET: ci-only-better-auth-secret-not-for-deployment-000000000000
+      LOCAL_MIGRATION_TOKEN: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      AUTH_TEST_MODE: "true"
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Vérifier les modules de migration
+        run: npm run migration:test
+
+      - name: Tester le Worker API
+        run: npm run api:test
+
+      - name: Tester Better Auth, D1, les permissions et l'isolation multi-entreprises
+        run: npm run api:test:d1
