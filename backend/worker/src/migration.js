@@ -777,6 +777,78 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   }, 201);
 }
 
+async function importDocumentBlob(request, tenantId, jobId, env) {
+  if (!env.DOCUMENTS_BUCKET || typeof env.DOCUMENTS_BUCKET.put !== "function") {
+    return json({ error: "document_storage_not_configured" }, 503);
+  }
+  const legacyId = request.headers.get("x-migration-legacy-id") || "";
+  const sourceKey = request.headers.get("x-migration-source-key") || "";
+  const declaredSize = Number(request.headers.get("x-migration-size-bytes"));
+  const declaredSha = (request.headers.get("x-migration-sha256") || "").toLowerCase();
+  const mimeType = request.headers.get("x-migration-mime-type") || "application/octet-stream";
+  if (!legacyId || legacyId.length > 200 || !["artisania.documents.v4/docs", "artisania.documents.v4/trash"].includes(sourceKey) ||
+      !Number.isInteger(declaredSize) || declaredSize < 0 || declaredSize > 25 * 1024 * 1024 ||
+      (declaredSha && !/^[a-f0-9]{64}$/.test(declaredSha)) || mimeType.length > 120) {
+    return json({ error: "invalid_document_blob_metadata" }, 400);
+  }
+  const job = await env.DB.prepare(
+    "SELECT status, manifest_json FROM import_jobs WHERE tenant_id = ? AND id = ? LIMIT 1"
+  ).bind(tenantId, jobId).first();
+  if (!job) return json({ error: "not_found" }, 404);
+  if (!["confirmed", "running"].includes(job.status)) {
+    return json({ error: "migration_job_not_executable", status: job.status }, 409);
+  }
+  const manifest = parseStored(job.manifest_json);
+  if (manifest.ready_for_import !== true || Number(manifest.error_count || 0) > 0 ||
+      Number(manifest.collection_counts?.documents || 0) < 1) {
+    return json({ error: "migration_plan_not_ready" }, 409);
+  }
+
+  let bytes;
+  try {
+    bytes = new Uint8Array(await request.arrayBuffer());
+  } catch {
+    return json({ error: "invalid_document_blob" }, 400);
+  }
+  if (bytes.byteLength !== declaredSize) return json({ error: "document_blob_size_mismatch" }, 409);
+  const digestBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const digest = [...digestBytes].map(value => value.toString(16).padStart(2, "0")).join("");
+  if (declaredSha && declaredSha !== digest) return json({ error: "document_blob_checksum_mismatch" }, 409);
+
+  const prior = await env.DB.prepare(
+    "SELECT object_key, sha256, size_bytes FROM migration_document_blobs WHERE tenant_id = ? AND import_job_id = ? AND legacy_id = ? LIMIT 1"
+  ).bind(tenantId, jobId, legacyId).first();
+  if (prior && (prior.sha256 !== digest || prior.size_bytes !== bytes.byteLength)) {
+    return json({ error: "migration_document_blob_conflict" }, 409);
+  }
+  const objectKey = prior?.object_key || (tenantId + "/migration/" + jobId + "/" + encodeURIComponent(legacyId) + "/" + digest);
+  try {
+    const existingObject = prior && typeof env.DOCUMENTS_BUCKET.head === "function"
+      ? await env.DOCUMENTS_BUCKET.head(objectKey)
+      : null;
+    if (!existingObject) {
+      await env.DOCUMENTS_BUCKET.put(objectKey, bytes, {
+        httpMetadata: { contentType: mimeType },
+        customMetadata: { tenantId, importJobId: jobId, legacyId, sourceKey, sha256: digest }
+      });
+    }
+  } catch {
+    return json({ error: "document_storage_write_failed" }, 503);
+  }
+
+  if (!prior) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO migration_document_blobs (tenant_id, import_job_id, legacy_id, source_key, object_key, sha256, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(tenantId, jobId, legacyId, sourceKey, objectKey, digest, bytes.byteLength, new Date().toISOString()).run();
+    } catch {
+      try { await env.DOCUMENTS_BUCKET.delete(objectKey); } catch {}
+      return json({ error: "document_blob_tracking_failed" }, 409);
+    }
+  }
+  return json({ uploaded: true, alreadyUploaded: Boolean(prior), sha256: digest, size_bytes: bytes.byteLength }, prior ? 200 : 201);
+}
+
 export async function handleMigrationRequest(request, tenantId, jobId, action, user, env, getTenantMembership) {
   const access = await tenantAccess(user, tenantId, env, getTenantMembership);
   if (access.response) return access.response;
