@@ -106,7 +106,7 @@ function validLegacyRecord(record, collection) {
   if (!object(record)) return "record_must_be_object";
   if (record.source_key !== "artisania.business.v2") return "unsupported_source_key";
   if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
-  const requiredName = ["jobs", "tasks", "calendarEvents", "notes"].includes(collection) ? "title" : "name";
+  const requiredName = ["jobs", "tasks", "taskActions", "calendarEvents", "notes"].includes(collection) ? "title" : "name";
   if (typeof record[requiredName] !== "string" || !record[requiredName].trim() || record[requiredName].trim().length > 200) {
     return "invalid_" + requiredName;
   }
@@ -116,6 +116,7 @@ function validLegacyRecord(record, collection) {
     suppliers: { category: 120, contact: 120, phone: 80, email: 254, website: 500, terms: 2000, notes: 5000 },
     jobs: { client_legacy_id: 200, address: 500, status: 80, start_date: 64, end_date: 64, notes: 5000 },
     tasks: { client_legacy_id: 200, job_legacy_id: 200, due_date: 64, priority: 80, status: 80, notes: 5000 },
+    taskActions: { parent_legacy_id: 200, due_date: 64, due_time: 16, status: 80 },
     calendarEvents: { client_legacy_id: 200, job_legacy_id: 200, event_date: 64, event_time: 16, place: 500, status: 80, notes: 5000 },
     notes: { client_legacy_id: 200, job_legacy_id: 200, note_date: 64, content: 10000 }
   };
@@ -142,6 +143,7 @@ function validLegacyRecord(record, collection) {
     suppliers: ["source_key", "legacy_id", "name", "category", "contact", "phone", "email", "website", "terms", "notes", "created_at", "updated_at", "legacy_payload_json"],
     jobs: ["source_key", "legacy_id", "client_legacy_id", "title", "address", "status", "start_date", "end_date", "notes", "created_at", "updated_at", "legacy_payload_json"],
     tasks: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "due_date", "priority", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    taskActions: ["source_key", "legacy_id", "parent_legacy_id", "title", "due_date", "due_time", "status", "legacy_payload_json"],
     calendarEvents: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "event_date", "event_time", "place", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
     notes: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "note_date", "content", "created_at", "updated_at", "legacy_payload_json"]
   };
@@ -153,7 +155,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   const parsed = await readJson(request, 65_536);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
-  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"].includes(body.collection) ||
+  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"].includes(body.collection) ||
       !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
       !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
       !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
@@ -234,6 +236,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
     }
     let clientTargetId = null;
     let jobTargetId = null;
+    let taskTargetId = null;
     if (["jobs", "tasks", "calendarEvents", "notes"].includes(collection) && record.client_legacy_id) {
       const clientMap = await env.DB.prepare(
         "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'clients' AND source_id = ? LIMIT 1"
@@ -242,6 +245,15 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "client_legacy_id" }, 409);
       }
       clientTargetId = clientMap.target_id;
+    }
+    if (collection === "taskActions") {
+      const taskMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'tasks' AND source_id = ? LIMIT 1"
+      ).bind(tenantId, record.parent_legacy_id).first();
+      if (!taskMap || taskMap.target_type !== "tasks") {
+        return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "parent_legacy_id" }, 409);
+      }
+      taskTargetId = taskMap.target_id;
     }
     if (["tasks", "calendarEvents", "notes"].includes(collection) && record.job_legacy_id) {
       const jobMap = await env.DB.prepare(
@@ -288,6 +300,11 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         ).bind(tenantId, targetId, record.legacy_id, clientTargetId, jobTargetId, record.title.trim(),
           record.due_date || null, record.priority || null, record.status || null, record.notes || null,
           record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "taskActions") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO task_actions (tenant_id, id, task_id, legacy_id, title, due_date, due_time, status, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, taskTargetId, record.legacy_id, record.title.trim(),
+          record.due_date || null, record.due_time || null, record.status || null, now, now, record.legacy_payload_json));
       } else if (collection === "calendarEvents") {
         statements.push(env.DB.prepare(
           "INSERT INTO calendar_events (tenant_id, id, legacy_id, client_id, job_id, title, event_date, event_time, place, status, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -319,7 +336,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   ).bind(imported, skipped, now, tenantId, jobId, batchId));
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const firstStageCollections = ["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"];
+  const firstStageCollections = ["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"];
   const firstStageTotals = {};
   for (const key of firstStageCollections) {
     if (key === collection) {
