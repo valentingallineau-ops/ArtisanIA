@@ -106,7 +106,7 @@ function validLegacyRecord(record, collection) {
   if (!object(record)) return "record_must_be_object";
   if (record.source_key !== "artisania.business.v2") return "unsupported_source_key";
   if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
-  const requiredName = collection === "jobs" ? "title" : "name";
+  const requiredName = ["jobs", "tasks", "calendarEvents", "notes"].includes(collection) ? "title" : "name";
   if (typeof record[requiredName] !== "string" || !record[requiredName].trim() || record[requiredName].trim().length > 200) {
     return "invalid_" + requiredName;
   }
