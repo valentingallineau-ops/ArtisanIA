@@ -104,12 +104,26 @@ async function sha256Hex(value) {
 
 function validLegacyRecord(record, collection) {
   if (!object(record)) return "record_must_be_object";
-  if (record.source_key !== "artisania.business.v2") return "unsupported_source_key";
+  const v1Collections = new Set(["quotes", "quoteLines"]);
+  const allowedSources = v1Collections.has(collection)
+    ? new Set(["artisania.v1", "artisania.business.v2"])
+    : new Set(["artisania.business.v2"]);
+  if (!allowedSources.has(record.source_key)) return "unsupported_source_key";
   if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
-  const requiredName = ["jobs", "tasks", "taskActions", "calendarEvents", "notes"].includes(collection) ? "title" : "name";
-  if (typeof record[requiredName] !== "string" || !record[requiredName].trim() || record[requiredName].trim().length > 200) {
-    return "invalid_" + requiredName;
+
+  const requiredFields = {
+    clients: "name", prospects: "name", suppliers: "name",
+    jobs: "title", tasks: "title", taskActions: "title",
+    calendarEvents: "title", notes: "title",
+    quotes: "quote_number", quoteLines: "designation", expenses: "title"
+  };
+  const requiredField = requiredFields[collection];
+  if (!requiredField) {
+    if (!["invoices", "invoicePayments"].includes(collection)) return "unsupported_collection";
+  } else if (typeof record[requiredField] !== "string" || !record[requiredField].trim() || record[requiredField].trim().length > 500) {
+    return "invalid_" + requiredField;
   }
+
   const limitsByCollection = {
     clients: { address: 500, phone: 80, email: 254, notes: 5000 },
     prospects: { phone: 80, email: 254, origin: 120, need: 3000, status: 80, next_contact_at: 64, notes: 5000 },
@@ -118,7 +132,12 @@ function validLegacyRecord(record, collection) {
     tasks: { client_legacy_id: 200, job_legacy_id: 200, due_date: 64, priority: 80, status: 80, notes: 5000 },
     taskActions: { parent_legacy_id: 200, due_date: 64, due_time: 16, status: 80 },
     calendarEvents: { client_legacy_id: 200, job_legacy_id: 200, event_date: 64, event_time: 16, place: 500, status: 80, notes: 5000 },
-    notes: { client_legacy_id: 200, job_legacy_id: 200, note_date: 64, content: 10000 }
+    notes: { client_legacy_id: 200, job_legacy_id: 200, note_date: 64, content: 10000 },
+    quotes: { client_legacy_id: 200, job_legacy_id: 200, quote_number: 80, quote_date: 64, status: 80, client_name_snapshot: 200, client_address_snapshot: 500, client_phone_snapshot: 80, client_email_snapshot: 254, job_title_snapshot: 200, notes: 5000, sent_at: 64 },
+    quoteLines: { parent_legacy_id: 200, category: 120, designation: 500, unit: 80, price_legacy_id: 200, note: 2000 },
+    invoices: { client_legacy_id: 200, invoice_number: 80, invoice_date: 64, due_date: 64, status: 80, notes: 5000 },
+    invoicePayments: { parent_legacy_id: 200, payment_date: 64, method: 80, note: 2000 },
+    expenses: { supplier_legacy_id: 200, title: 200, expense_date: 64, category: 120, status: 80, notes: 5000 }
   };
   const limits = limitsByCollection[collection];
   if (!limits) return "unsupported_collection";
@@ -126,6 +145,36 @@ function validLegacyRecord(record, collection) {
     const value = record[field];
     if (value !== undefined && value !== null && (typeof value !== "string" || value.length > max)) return "invalid_" + field;
   }
+
+  const numericByCollection = {
+    quotes: {
+      vat_rate_basis_points: { integer: true, min: 0, max: 10000 },
+      validity_days: { integer: true, min: 0, max: 3650 },
+      deposit_percent: { min: 0, max: 100 },
+      subtotal_cents: { integer: true, min: 0 },
+      vat_cents: { integer: true, min: 0 },
+      total_cents: { integer: true, min: 0 },
+      is_example: { integer: true, min: 0, max: 1 }
+    },
+    quoteLines: {
+      quantity: { min: 0, max: 1000000 },
+      unit_price_cents: { integer: true, min: 0 },
+      indicative: { integer: true, min: 0, max: 1 },
+      line_total_cents: { integer: true, min: 0 }
+    },
+    invoices: { amount_cents: { integer: true, min: 0 } },
+    invoicePayments: { amount_cents: { integer: true, min: 0 } },
+    expenses: { amount_cents: { integer: true, min: 0 } }
+  };
+  for (const [field, rule] of Object.entries(numericByCollection[collection] || {})) {
+    const value = record[field];
+    if (value === undefined || value === null) continue;
+    if (typeof value !== "number" || !Number.isFinite(value) ||
+        (rule.integer && !Number.isInteger(value)) ||
+        (rule.min !== undefined && value < rule.min) ||
+        (rule.max !== undefined && value > rule.max)) return "invalid_" + field;
+  }
+
   for (const field of ["created_at", "updated_at"]) {
     const value = record[field];
     if (value !== undefined && value !== null && (typeof value !== "string" || value.length > 64)) return "invalid_" + field;
@@ -137,6 +186,7 @@ function validLegacyRecord(record, collection) {
   } catch {
     return "invalid_legacy_payload";
   }
+
   const allowedByCollection = {
     clients: ["source_key", "legacy_id", "name", "address", "phone", "email", "notes", "created_at", "updated_at", "legacy_payload_json"],
     prospects: ["source_key", "legacy_id", "name", "phone", "email", "origin", "need", "status", "next_contact_at", "notes", "created_at", "updated_at", "legacy_payload_json"],
@@ -145,9 +195,14 @@ function validLegacyRecord(record, collection) {
     tasks: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "due_date", "priority", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
     taskActions: ["source_key", "legacy_id", "parent_legacy_id", "title", "due_date", "due_time", "status", "legacy_payload_json"],
     calendarEvents: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "event_date", "event_time", "place", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
-    notes: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "note_date", "content", "created_at", "updated_at", "legacy_payload_json"]
+    notes: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "title", "note_date", "content", "created_at", "updated_at", "legacy_payload_json"],
+    quotes: ["source_key", "legacy_id", "client_legacy_id", "job_legacy_id", "quote_number", "quote_date", "status", "vat_rate_basis_points", "validity_days", "deposit_percent", "subtotal_cents", "vat_cents", "total_cents", "client_name_snapshot", "client_address_snapshot", "client_phone_snapshot", "client_email_snapshot", "job_title_snapshot", "notes", "sent_at", "is_example", "created_at", "updated_at", "legacy_payload_json"],
+    quoteLines: ["source_key", "legacy_id", "parent_legacy_id", "category", "designation", "quantity", "unit", "unit_price_cents", "price_legacy_id", "indicative", "note", "line_total_cents", "legacy_payload_json"],
+    invoices: ["source_key", "legacy_id", "client_legacy_id", "invoice_number", "invoice_date", "due_date", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    invoicePayments: ["source_key", "legacy_id", "parent_legacy_id", "payment_date", "amount_cents", "method", "note", "legacy_payload_json"],
+    expenses: ["source_key", "legacy_id", "supplier_legacy_id", "title", "expense_date", "category", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"]
   };
-  const allowed = new Set(allowedByCollection[collection]);
+  const allowed = new Set(allowedByCollection[collection] || []);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
   return null;
 }
