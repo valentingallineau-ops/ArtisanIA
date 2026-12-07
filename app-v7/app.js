@@ -779,6 +779,31 @@
       const totals = Object.fromEntries(["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"].map(key => [key, { imported: 0, skipped: 0 }]));
       for (const collection of ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"]) {
         const records = plan.collections[collection] || [];
+        if (collection === "documents") {
+          const blobs = Array.isArray(plan.documentBlobs) ? plan.documentBlobs : [];
+          const blobByIdentity = new Map(blobs.map(blob => [blob.source_key + "|" + blob.legacy_id, blob]));
+          for (const record of records) {
+            const blob = blobByIdentity.get(record.source_key + "|" + record.legacy_id);
+            if (!blob) continue;
+            const binary = atob(blob.base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+            const uploaded = await api(base + "/" + encodeURIComponent(active.id) + "/document-blobs", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/octet-stream",
+                "X-Migration-Legacy-Id": encodeURIComponent(blob.legacy_id),
+                "X-Migration-Source-Key": blob.source_key,
+                "X-Migration-Size-Bytes": String(blob.size_bytes),
+                "X-Migration-SHA256": blob.sha256 || "",
+                "X-Migration-Mime-Type": record.mime_type || "application/octet-stream"
+              },
+              body: bytes
+            });
+            record.sha256 = uploaded.sha256;
+            record.size_bytes = uploaded.size_bytes;
+          }
+        }
         for (let offset = 0; offset < records.length; offset += 4) {
           const chunk = records.slice(offset, offset + 4);
           const result = await api(base + "/" + encodeURIComponent(active.id) + "/batches", {
