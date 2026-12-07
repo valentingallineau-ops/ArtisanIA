@@ -93,4 +93,6 @@ Les données de ce test doivent être fictives. L'API vérifie les sessions et l
 
 ## Aperçu de migration
 
-L'espace artisan comprend un écran Migration V1–V6 qui lit un fichier JSON dans le navigateur et affiche uniquement les quantités par collection. Il ne transfère pas le fichier et ne lance pas d'import. Les documents originaux V4 éventuellement conservés dans IndexedDB doivent être traités séparément.
+L'espace artisan comprend un écran Migration V1–V6 qui lit les sources locales en lecture seule et prépare une conversion déterministe. Aucun fichier de sauvegarde complet n'est envoyé à l'API pendant cette analyse ; les documents originaux V4 restent à traiter séparément.
+
+Côté serveur, le cycle d'aperçu peut enregistrer un manifeste et son empreinte, puis accepter une confirmation explicite réservée au propriétaire ou à l'administrateur de l'entreprise. La confirmation vérifie l'empreinte exacte, bloque les plans avec erreurs, demande une validation des avertissements et est inscrite au journal d'audit. **Cette confirmation ne lance pas encore d'import** : le transfert par lots reprenable, les contrôles relationnels serveur et le stockage privé des documents restent à développer. Les données V1–V6 ne sont ni modifiées ni supprimées.
