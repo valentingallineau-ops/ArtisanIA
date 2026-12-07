@@ -877,10 +877,10 @@ try {
   await stopWrangler(api);
 }
 
-const defaultApi = startWrangler("wrangler.jsonc", 8788);
+const closedSignupApi = startWrangler("wrangler.auth-closed-test.jsonc", 8788);
 try {
   const baseUrl = "http://127.0.0.1:8788";
-  await waitForServer(`${baseUrl}/api/health`, defaultApi);
+  await waitForServer(`${baseUrl}/api/health`, closedSignupApi);
   const signupDisabled = await http(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -888,7 +888,23 @@ try {
   });
   assert.equal(signupDisabled.status, 503);
   assert.equal((await signupDisabled.json()).error, "signups_disabled");
-  console.log("Default API configuration keeps public sign-up disabled.");
+  console.log("Configured local API keeps public sign-up disabled when the feature flag is false.");
 } finally {
-  await stopWrangler(defaultApi);
+  await stopWrangler(closedSignupApi);
+}
+
+const unconfiguredApi = startWrangler("wrangler.jsonc", 8789);
+try {
+  const baseUrl = "http://127.0.0.1:8789";
+  await waitForServer(`${baseUrl}/api/health`, unconfiguredApi);
+  const signupUnavailable = await http(`${baseUrl}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "Blocked", email: "unconfigured@example.invalid", password: "Local-test-password!" })
+  });
+  assert.equal(signupUnavailable.status, 503);
+  assert.equal((await signupUnavailable.json()).error, "auth_not_configured");
+  console.log("Unconfigured API fails closed before public sign-up.");
+} finally {
+  await stopWrangler(unconfiguredApi);
 }
