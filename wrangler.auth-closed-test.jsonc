@@ -1,0 +1,25 @@
+// LOCAL TEST CONFIG ONLY — disposable secret; never deploy or reuse in production.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "artisania-api-auth-closed-test-local",
+  "main": "backend/worker/src/index.js",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "APP_ENV": "local",
+    "BETTER_AUTH_SECRET": "local-ci-only-better-auth-secret-never-use-in-production-000000000000",
+    "AUTH_SIGNUPS_ENABLED": "false",
+    "AUTH_TEST_MODE": "true",
+    "BETTER_AUTH_URL": "http://127.0.0.1:8787"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "artisania-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "backend/d1/migrations"
+    }
+  ]
+}
