@@ -252,7 +252,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   const parsed = await readJson(request, 65_536);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
-  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests"].includes(body.collection) ||
+  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests", "priceItems", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "bankTransactions"].includes(body.collection) ||
       !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
       !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
       !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
@@ -338,6 +338,12 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
     let invoiceTargetId = null;
     let supplierTargetId = null;
     let prospectTargetId = null;
+    let priceItemTargetId = null;
+    let materialTargetId = null;
+    let purchaseListTargetId = null;
+    let purchaseOrderTargetId = null;
+    let linkedInvoiceTargetId = null;
+    let linkedExpenseTargetId = null;
     if (["jobs", "tasks", "calendarEvents", "notes", "quotes", "invoices", "communications", "inboundRequests"].includes(collection) && record.client_legacy_id) {
       const clientMap = await env.DB.prepare(
         "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'clients' AND source_id = ? LIMIT 1"
@@ -375,6 +381,57 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
       }
       taskTargetId = taskMap.target_id;
     }
+    if (collection === "materials" || collection === "purchaseOrders") {
+      if (record.supplier_legacy_id) {
+        const supplierMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'suppliers' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.supplier_legacy_id).first();
+        if (!supplierMap || supplierMap.target_type !== "suppliers") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "supplier_legacy_id" }, 409);
+        }
+        supplierTargetId = supplierMap.target_id;
+      }
+    }
+    if (collection === "purchaseLists" || collection === "purchaseOrders") {
+      if (record.job_legacy_id) {
+        const purchaseJobMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'jobs' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.job_legacy_id).first();
+        if (!purchaseJobMap || purchaseJobMap.target_type !== "jobs") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "job_legacy_id" }, 409);
+        }
+        jobTargetId = purchaseJobMap.target_id;
+      }
+    }
+    if (collection === "purchaseOrders" && record.purchase_list_legacy_id) {
+      const listMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'purchaseLists' AND source_id = ? LIMIT 1"
+      ).bind(tenantId, record.purchase_list_legacy_id).first();
+      if (!listMap || listMap.target_type !== "purchaseLists") {
+        return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "purchase_list_legacy_id" }, 409);
+      }
+      purchaseListTargetId = listMap.target_id;
+    }
+    if (collection === "purchaseListLines" || collection === "purchaseOrderLines") {
+      const parentCollection = collection === "purchaseListLines" ? "purchaseLists" : "purchaseOrders";
+      const parentMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = ? AND source_id = ? LIMIT 1"
+      ).bind(tenantId, parentCollection, record.parent_legacy_id).first();
+      if (!parentMap || parentMap.target_type !== parentCollection) {
+        return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "parent_legacy_id" }, 409);
+      }
+      if (collection === "purchaseListLines") purchaseListTargetId = parentMap.target_id;
+      else purchaseOrderTargetId = parentMap.target_id;
+      if (record.material_legacy_id) {
+        const materialMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'materials' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.material_legacy_id).first();
+        if (!materialMap || materialMap.target_type !== "materials") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "material_legacy_id" }, 409);
+        }
+        materialTargetId = materialMap.target_id;
+      }
+    }
     if (collection === "quoteLines") {
       const quoteMap = await env.DB.prepare(
         "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'quotes' AND source_id = ? LIMIT 1"
@@ -383,6 +440,38 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "parent_legacy_id" }, 409);
       }
       quoteTargetId = quoteMap.target_id;
+      if (record.price_legacy_id) {
+        const priceMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'priceItems' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.price_legacy_id).first();
+        if (!priceMap || priceMap.target_type !== "priceItems") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "price_legacy_id" }, 409);
+        }
+        priceItemTargetId = priceMap.target_id;
+      }
+    }
+    if (collection === "bankTransactions") {
+      if (record.linked_invoice_legacy_id && record.linked_expense_legacy_id) {
+        return json({ error: "migration_relation_conflict", collection, legacy_id: record.legacy_id }, 409);
+      }
+      if (record.linked_invoice_legacy_id) {
+        const invoiceMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'invoices' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.linked_invoice_legacy_id).first();
+        if (!invoiceMap || invoiceMap.target_type !== "invoices") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "linked_invoice_legacy_id" }, 409);
+        }
+        linkedInvoiceTargetId = invoiceMap.target_id;
+      }
+      if (record.linked_expense_legacy_id) {
+        const expenseMap = await env.DB.prepare(
+          "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'expenses' AND source_id = ? LIMIT 1"
+        ).bind(tenantId, record.linked_expense_legacy_id).first();
+        if (!expenseMap || expenseMap.target_type !== "expenses") {
+          return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "linked_expense_legacy_id" }, 409);
+        }
+        linkedExpenseTargetId = expenseMap.target_id;
+      }
     }
     if (collection === "invoicePayments") {
       const invoiceMap = await env.DB.prepare(
@@ -447,6 +536,11 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         ).bind(tenantId, targetId, record.legacy_id, clientTargetId, jobTargetId, record.title.trim(),
           record.due_date || null, record.priority || null, record.status || null, record.notes || null,
           record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "priceItems") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO price_items (tenant_id, id, legacy_id, category, label, unit, unit_price_cents, verified, updated_at, legacy_payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, record.category || null, record.label.trim(), record.unit || null,
+          record.unit_price_cents ?? null, record.verified ?? 0, record.updated_at || null, record.legacy_payload_json, now));
       } else if (collection === "quotes") {
         statements.push(env.DB.prepare(
           "INSERT INTO quotes (tenant_id, id, legacy_id, client_id, job_id, quote_number, quote_date, status, vat_rate_basis_points, validity_days, deposit_percent, subtotal_cents, vat_cents, total_cents, client_name_snapshot, client_address_snapshot, client_phone_snapshot, client_email_snapshot, job_title_snapshot, notes, sent_at, is_example, legacy_payload_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -460,10 +554,10 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
           record.created_at || now, record.updated_at || record.created_at || now));
       } else if (collection === "quoteLines") {
         statements.push(env.DB.prepare(
-          "INSERT INTO quote_lines (tenant_id, id, quote_id, legacy_id, category, designation, quantity, unit, unit_price_cents, price_item_id, indicative, note, line_total_cents, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)"
+          "INSERT INTO quote_lines (tenant_id, id, quote_id, legacy_id, category, designation, quantity, unit, unit_price_cents, price_item_id, indicative, note, line_total_cents, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         ).bind(tenantId, targetId, quoteTargetId, record.legacy_id, record.category || null,
           record.designation.trim(), record.quantity ?? 1, record.unit || null, record.unit_price_cents ?? 0,
-          record.indicative ?? 0, record.note || null, record.line_total_cents ?? null, record.legacy_payload_json));
+          priceItemTargetId, record.indicative ?? 0, record.note || null, record.line_total_cents ?? null, record.legacy_payload_json));
       } else if (collection === "invoices") {
         statements.push(env.DB.prepare(
           "INSERT INTO invoices (tenant_id, id, legacy_id, client_id, invoice_number, invoice_date, due_date, amount_cents, status, notes, created_at, updated_at, archived_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"
@@ -481,6 +575,42 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         ).bind(tenantId, targetId, record.legacy_id, supplierTargetId, record.title.trim(),
           record.expense_date || null, record.category || null, record.amount_cents ?? 0, record.status || null,
           record.notes || null, record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "materials") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO materials (tenant_id, id, legacy_id, supplier_id, name, reference, category, unit, unit_price_cents, price_checked_at, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, supplierTargetId, record.name.trim(), record.reference || null,
+          record.category || null, record.unit || null, record.unit_price_cents ?? null, record.price_checked_at || null,
+          record.notes || null, record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "purchaseLists") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO purchase_lists (tenant_id, id, legacy_id, job_id, title, status, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, jobTargetId, record.title.trim(), record.status || null,
+          record.notes || null, record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "purchaseListLines") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO purchase_list_lines (tenant_id, id, purchase_list_id, material_id, legacy_id, title, reference, unit, quantity, unit_price_cents, supplier_label, note, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, purchaseListTargetId, materialTargetId, record.legacy_id, record.title.trim(),
+          record.reference || null, record.unit || null, record.quantity ?? 0, record.unit_price_cents ?? null,
+          record.supplier_label || null, record.note || null, record.legacy_payload_json));
+      } else if (collection === "purchaseOrders") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO purchase_orders (tenant_id, id, legacy_id, purchase_list_id, job_id, supplier_id, order_number, order_date, status, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, purchaseListTargetId, jobTargetId, supplierTargetId,
+          record.order_number, record.order_date || null, record.status || null, record.notes || null,
+          record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else if (collection === "purchaseOrderLines") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO purchase_order_lines (tenant_id, id, purchase_order_id, material_id, legacy_id, title, reference, unit, quantity, unit_price_cents, received_quantity, supplier_label, note, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, purchaseOrderTargetId, materialTargetId, record.legacy_id, record.title.trim(),
+          record.reference || null, record.unit || null, record.quantity ?? 0, record.unit_price_cents ?? 0,
+          record.received_quantity ?? 0, record.supplier_label || null, record.note || null, record.legacy_payload_json));
+      } else if (collection === "bankTransactions") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO bank_transactions (tenant_id, id, legacy_id, transaction_date, description, amount_cents, category, status, linked_invoice_id, linked_expense_id, fingerprint, notes, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, record.transaction_date || null, record.description.trim(),
+          record.amount_cents, record.category || null, record.status || null, linkedInvoiceTargetId, linkedExpenseTargetId,
+          record.fingerprint || null, record.notes || null, record.created_at || now, record.updated_at || record.created_at || now,
+          record.legacy_payload_json));
       } else if (collection === "communications") {
         statements.push(env.DB.prepare(
           "INSERT INTO communications (tenant_id, id, legacy_id, client_id, prospect_id, contact_name_snapshot, communication_type, communication_date, subject, body, follow_up_date, follow_up_done, task_id, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -537,7 +667,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   ).bind(imported, skipped, now, tenantId, jobId, batchId));
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const firstStageCollections = ["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests"];
+  const firstStageCollections = ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests"];
   const firstStageTotals = {};
   for (const key of firstStageCollections) {
     if (key === collection) {
