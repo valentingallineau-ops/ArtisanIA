@@ -635,7 +635,7 @@
       renderMigrationNormalization(plan, report);
       const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 &&
         ["owner", "admin"].includes(state.tenant?.role) && plan.collections &&
-        ((plan.collections.clients || []).length + (plan.collections.prospects || []).length > 0));
+        ["clients", "prospects", "suppliers", "jobs"].some(key => (plan.collections[key] || []).length > 0));
       transferButton.hidden = !transferable;
       transferButton.disabled = !transferable;
       showMessage(message, "Analyse et conversion préparatoire terminées. Aucun transfert n'a été effectué.", true);
@@ -674,13 +674,16 @@
 
     const clientCount = (plan.collections.clients || []).length;
     const prospectCount = (plan.collections.prospects || []).length;
+    const supplierCount = (plan.collections.suppliers || []).length;
+    const jobCount = (plan.collections.jobs || []).length;
     const warningText = plan.requiresReview
       ? "\n\nLe plan contient des avertissements. En confirmant, tu reconnais les avoir examinés."
       : "";
     const prompt = active
       ? "Reprendre le transfert interrompu des clients et prospects ? Les lots déjà enregistrés seront reconnus et ne seront pas dupliqués."
-      : "Confirmer le transfert vers l'espace V7 de " + clientCount + " client(s) et " +
-        prospectCount + " prospect(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
+      : "Confirmer le transfert vers l'espace V7 de " + clientCount + " client(s), " +
+        prospectCount + " prospect(s), " + supplierCount + " fournisseur(s) et " + jobCount +
+        " chantier(s) pour l'entreprise « " + state.tenant.name + " » ?\n\n" +
         "Les données locales V1–V6 ne seront ni effacées ni modifiées." + warningText;
     if (!window.confirm(prompt)) return;
 
@@ -726,8 +729,8 @@
       }
 
       let batchNumber = 1;
-      const totals = { clients: { imported: 0, skipped: 0 }, prospects: { imported: 0, skipped: 0 } };
-      for (const collection of ["clients", "prospects"]) {
+      const totals = Object.fromEntries(["clients", "prospects", "suppliers", "jobs"].map(key => [key, { imported: 0, skipped: 0 }]));
+      for (const collection of ["clients", "prospects", "suppliers", "jobs"]) {
         const records = plan.collections[collection] || [];
         for (let offset = 0; offset < records.length; offset += 4) {
           const chunk = records.slice(offset, offset + 4);
@@ -745,10 +748,10 @@
         }
       }
 
-      const importedTotal = totals.clients.imported + totals.prospects.imported;
-      const skippedTotal = totals.clients.skipped + totals.prospects.skipped;
+      const importedTotal = Object.values(totals).reduce((sum, value) => sum + value.imported, 0);
+      const skippedTotal = Object.values(totals).reduce((sum, value) => sum + value.skipped, 0);
       const remaining = Object.entries(plan.collections).filter(([key, rows]) =>
-        !["clients", "prospects"].includes(key) && Array.isArray(rows) && rows.length > 0
+        !["clients", "prospects", "suppliers", "jobs"].includes(key) && Array.isArray(rows) && rows.length > 0
       ).reduce((sum, [, rows]) => sum + rows.length, 0);
       button.textContent = "Première étape du transfert terminée";
       button.disabled = true;
@@ -756,7 +759,7 @@
         importedTotal + " fiche(s) importée(s), " + skippedTotal +
         " déjà présentes et non dupliquées. " +
         (remaining ? remaining + " autre(s) élément(s) restent à migrer dans les prochaines étapes." :
-          "Les clients et prospects sont maintenant dans l'espace V7.") +
+          "Les clients, prospects, fournisseurs et chantiers sont maintenant dans l'espace V7.") +
         " Les données locales V1–V6 sont conservées.", true);
       active.completed = true;
     } catch (error) {
