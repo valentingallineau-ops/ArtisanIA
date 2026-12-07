@@ -73,12 +73,11 @@ Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondan
 ### Étape D — relations et collections suivantes
 
 Après la première tranche validée :
-1. tâches, actions, événements et notes ;
-2. devis, lignes, factures, paiements et dépenses ;
-3. communications et demandes entrantes ;
-4. tarifs, matériaux et achats ;
-5. mémoire structurée ;
-6. documents et fichiers binaires via stockage privé dédié.
+1. devis, lignes, factures, paiements et dépenses ;
+2. communications et demandes entrantes ;
+3. tarifs, matériaux et achats ;
+4. mémoire structurée ;
+5. documents et fichiers binaires via stockage privé dédié.
 
 Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
 
@@ -117,9 +116,9 @@ Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `calendarEvents` et `notes` ;
-- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, événements, puis notes ;
-- résolution stricte des liens chantiers → clients et tâches/événements/notes → clients/chantiers via `migration_id_map` ;
+- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents` et `notes` ;
+- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions de tâches, événements, puis notes ;
+- résolution stricte des liens chantiers → clients, actions → tâches et tâches/événements/notes → clients/chantiers via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
@@ -133,7 +132,7 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des quatre collections, la répétition idempotente d'un lot, le refus d'une référence client manquante, le rattachement correct d'un chantier et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
+Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des huit collections, la répétition idempotente d'un lot, le refus d'une référence client manquante, le refus d'une action sans tâche parente, la résolution des liens client/chantier/tâche et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
 
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
@@ -141,5 +140,5 @@ Limites connues à ce stade :
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
-- les actions imbriquées des tâches, les devis, lignes, factures, paiements, dépenses, communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
+- les devis, lignes, factures, paiements, dépenses, communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
