@@ -40,6 +40,9 @@ jobs:
       - name: Vérifier les modules de migration
         run: npm run migration:test
 
+      - name: Vérifier le schéma D1 et les contraintes multi-entreprises
+        run: npm run schema:test
+
       - name: Tester le Worker API
         run: npm run api:test
 
