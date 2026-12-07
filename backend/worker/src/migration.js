@@ -125,11 +125,9 @@ function validLegacyRecord(record, collection) {
   } catch {
     return "invalid_legacy_payload";
   }
-  const allowed = new Set([
-    "source_key", "legacy_id", "name", "address", "phone", "email", "notes",
-    "origin", "need", "status", "next_contact_at", "created_at", "updated_at",
-    "legacy_payload_json"
-  ]);
+  const allowed = collection === "clients"
+    ? new Set(["source_key", "legacy_id", "name", "address", "phone", "email", "notes", "created_at", "updated_at", "legacy_payload_json"])
+    : new Set(["source_key", "legacy_id", "name", "phone", "email", "origin", "need", "status", "next_contact_at", "notes", "created_at", "updated_at", "legacy_payload_json"]);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
   return null;
 }
