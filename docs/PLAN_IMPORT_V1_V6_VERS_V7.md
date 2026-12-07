@@ -39,11 +39,16 @@ Important : le contrôle actuel compare le digest transmis au digest stocké dan
 
 ### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-La première tranche exécutable couvre quatre collections, dans cet ordre :
+La première tranche exécutable couvre désormais sept collections, dans cet ordre :
 1. `clients`
 2. `prospects`
 3. `suppliers`
 4. `jobs`
+5. `tasks`
+6. `calendarEvents`
+7. `notes`
+
+Les tâches, événements et notes sont importés seulement après les clients et chantiers afin de résoudre leurs relations via les identifiants historiques.
 
 Pour chaque élément :
 - exiger un identifiant historique non vide et un nom valide ;
@@ -111,9 +116,9 @@ Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients`, `prospects`, `suppliers` et `jobs` ;
-- ordre d'envoi côté interface : clients, prospects, fournisseurs, puis chantiers ;
-- résolution stricte des liens chantiers → clients via `migration_id_map` ;
+- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `calendarEvents` et `notes` ;
+- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, événements, puis notes ;
+- résolution stricte des liens chantiers → clients et tâches/événements/notes → clients/chantiers via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
@@ -135,5 +140,5 @@ Limites connues à ce stade :
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
-- les autres collections, les documents et les fichiers binaires restent hors périmètre de cette première tranche ;
+- les actions imbriquées des tâches, les devis, lignes, factures, paiements, dépenses, communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
