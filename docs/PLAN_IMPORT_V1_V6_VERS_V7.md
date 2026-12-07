@@ -132,7 +132,8 @@ Les tests d'intégration couvrent le checksum altéré, l'accès inter-entrepris
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
 - le bouton est réservé aux rôles propriétaire/administrateur et reste masqué si l'analyse détecte une erreur bloquante ;
-- la reprise des lots fonctionne tant que le contexte du dossier reste disponible dans la session ; une reprise après fermeture complète du navigateur pourra être améliorée ensuite ;
+- l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
+- cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
 - les autres collections, les documents et les fichiers binaires restent hors périmètre de cette première tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
