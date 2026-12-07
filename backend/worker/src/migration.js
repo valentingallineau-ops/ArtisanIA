@@ -247,6 +247,10 @@ async function importContactBatch(request, tenantId, jobId, user, env) {
       collection, targetId, mapped ? "skipped" : "imported", recordHash, now, now));
   }
 
+  statements.push(env.DB.prepare(
+    "UPDATE import_job_batches SET imported_records = ?, skipped_records = ?, updated_at = ? WHERE tenant_id = ? AND import_job_id = ? AND id = ?"
+  ).bind(imported, skipped, now, tenantId, jobId, batchId));
+
   const newCollectionTotal = alreadyProcessed + body.records.length;
   const otherFirstStageCollection = collection === "clients" ? "prospects" : "clients";
   const otherFirstStageExpected = Number(manifest.collection_counts?.[otherFirstStageCollection] || 0);
