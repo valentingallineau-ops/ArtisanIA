@@ -54,6 +54,37 @@ def main():
         "INSERT INTO import_jobs(tenant_id,id,source_format,source_version,status,manifest_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
         ("tenant-a", "import-b", "artisania-v1-v6-full-backup", "1", "preview", "{}", now, now),
     )
+
+    # SQLite's changes() lets the confirmation audit row be conditional on
+    # the immediately preceding state transition inside one D1 batch.
+    db.execute(
+        "UPDATE import_jobs SET status='confirmed' WHERE tenant_id=? AND id=? AND status='preview'",
+        ("tenant-a", "import-a"),
+    )
+    db.execute(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) "
+        "SELECT ?, ?, ?, 'migration.preview_confirmed', 'import_job', ?, '{}', ? WHERE changes() > 0",
+        ("audit-import-a", "tenant-a", "user-a", "import-a", now),
+    )
+    first_audit_count = db.execute(
+        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND entity_id=? AND action='migration.preview_confirmed'",
+        ("tenant-a", "import-a"),
+    ).fetchone()[0]
+    assert first_audit_count == 1, "A successful migration confirmation must create its audit row."
+    db.execute(
+        "UPDATE import_jobs SET status='confirmed' WHERE tenant_id=? AND id=? AND status='preview'",
+        ("tenant-a", "import-a"),
+    )
+    db.execute(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) "
+        "SELECT ?, ?, ?, 'migration.preview_confirmed', 'import_job', ?, '{}', ? WHERE changes() > 0",
+        ("audit-import-a-duplicate", "tenant-a", "user-a", "import-a", now),
+    )
+    second_audit_count = db.execute(
+        "SELECT COUNT(*) FROM audit_events WHERE tenant_id=? AND entity_id=? AND action='migration.preview_confirmed'",
+        ("tenant-a", "import-a"),
+    ).fetchone()[0]
+    assert second_audit_count == 1, "A no-op confirmation must not create a duplicate audit row."
     db.execute(
         "INSERT INTO import_job_batches(tenant_id,id,import_job_id,batch_number,collection,status,total_records,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
         ("tenant-a", "batch-a", "import-a", 1, "clients", "pending", 1, now, now),
