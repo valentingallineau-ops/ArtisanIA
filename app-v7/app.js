@@ -609,10 +609,20 @@
         diagnostics.appendChild(testNote);
       }
       const plan = await buildMigrationPlan(files);
+      if (plan) {
+        if (report.errorCount > 0) {
+          plan.readyForImport = false;
+          plan.errorCount = Math.max(Number(plan.errorCount || 0), report.errorCount);
+        }
+        if (report.warningCount > 0) {
+          plan.requiresReview = true;
+          plan.warningCount = Math.max(Number(plan.warningCount || 0), report.warningCount);
+        }
+      }
       window.artisaniaLastMigrationPlan = plan;
       window.artisaniaLastMigrationReport = report;
       renderMigrationNormalization(plan, report);
-      const transferable = Boolean(plan && plan.readyForImport && plan.collections &&
+      const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 && plan.collections &&
         ((plan.collections.clients || []).length + (plan.collections.prospects || []).length > 0));
       transferButton.hidden = !transferable;
       transferButton.disabled = !transferable;
