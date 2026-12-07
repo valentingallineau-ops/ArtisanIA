@@ -634,7 +634,9 @@ try {
 
   const prospectsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects`, { headers: { Cookie: cookieA } });
   assert.equal(prospectsA.status, 200);
-  assert.deepEqual((await prospectsA.json()).prospects.map(item => item.id), [prospectA.id]);
+  const prospectsAItems = (await prospectsA.json()).prospects;
+  assert.ok(prospectsAItems.some(item => item.id === prospectA.id), "The manually created prospect must remain available after migration.");
+  assert.ok(prospectsAItems.some(item => item.name === "Prospect migré test"), "The imported prospect must coexist with existing tenant data.");
 
   const updatedProspectResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/prospects/${prospectA.id}`, {
     method: "PATCH",
