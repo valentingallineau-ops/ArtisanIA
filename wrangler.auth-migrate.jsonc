@@ -10,6 +10,9 @@
     "LOCAL_MIGRATION_TOKEN": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "BETTER_AUTH_URL": "http://localhost:8787"
   },
+  "r2_buckets": [
+    { "binding": "DOCUMENTS_BUCKET", "bucket_name": "artisania-documents" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
