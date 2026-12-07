@@ -274,7 +274,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   const parsed = await readJson(request, 65_536);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
-  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests", "priceItems", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "bankTransactions", "brainEntities", "brainLinks"].includes(body.collection) ||
+  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests", "priceItems", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "bankTransactions", "brainEntities", "brainLinks", "documents"].includes(body.collection) ||
       !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
       !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
       !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
@@ -368,7 +368,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
     let linkedExpenseTargetId = null;
     let fromBrainTargetId = null;
     let toBrainTargetId = null;
-    if (["jobs", "tasks", "calendarEvents", "notes", "quotes", "invoices", "communications", "inboundRequests"].includes(collection) && record.client_legacy_id) {
+    if (["jobs", "tasks", "calendarEvents", "notes", "quotes", "invoices", "communications", "inboundRequests", "documents"].includes(collection) && record.client_legacy_id) {
       const clientMap = await env.DB.prepare(
         "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'clients' AND source_id = ? LIMIT 1"
       ).bind(tenantId, record.client_legacy_id).first();
@@ -405,7 +405,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
       }
       taskTargetId = taskMap.target_id;
     }
-    if (collection === "materials" || collection === "purchaseOrders") {
+    if (["materials", "purchaseOrders", "documents"].includes(collection)) {
       if (record.supplier_legacy_id) {
         const supplierMap = await env.DB.prepare(
           "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'suppliers' AND source_id = ? LIMIT 1"
@@ -416,7 +416,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         supplierTargetId = supplierMap.target_id;
       }
     }
-    if (collection === "purchaseLists" || collection === "purchaseOrders") {
+    if (["purchaseLists", "purchaseOrders", "documents"].includes(collection)) {
       if (record.job_legacy_id) {
         const purchaseJobMap = await env.DB.prepare(
           "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'jobs' AND source_id = ? LIMIT 1"
@@ -473,6 +473,17 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         }
         priceItemTargetId = priceMap.target_id;
       }
+    }
+    if (collection === "documents") {
+      const storedBlob = await env.DB.prepare(
+        "SELECT object_key, sha256, size_bytes FROM migration_document_blobs WHERE tenant_id = ? AND import_job_id = ? AND legacy_id = ? AND source_key = ? LIMIT 1"
+      ).bind(tenantId, jobId, record.legacy_id, record.source_key).first();
+      if (storedBlob && (storedBlob.size_bytes !== record.size_bytes || (record.sha256 && storedBlob.sha256 !== record.sha256.toLowerCase()))) {
+        return json({ error: "migration_document_blob_mismatch", legacy_id: record.legacy_id }, 409);
+      }
+      record._stored_object_key = storedBlob?.object_key || null;
+      record._stored_sha256 = storedBlob?.sha256 || record.sha256 || null;
+      record._storage_status = storedBlob ? "stored" : "missing";
     }
     if (collection === "brainLinks") {
       const fromBrainMap = await env.DB.prepare(
@@ -648,6 +659,15 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
           record.amount_cents, record.category || null, record.status || null, linkedInvoiceTargetId, linkedExpenseTargetId,
           record.fingerprint || null, record.notes || null, record.created_at || now, record.updated_at || record.created_at || now,
           record.legacy_payload_json));
+      } else if (collection === "documents") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO documents (tenant_id, id, legacy_id, client_id, job_id, supplier_id, invoice_id, name, mime_type, size_bytes, sha256, object_key, category, document_date, invoice_number, amount_cents, notes, state, deleted_at, created_at, updated_at, legacy_payload_json, storage_status) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, clientTargetId, jobTargetId, supplierTargetId,
+          record.name.trim(), record.mime_type || null, record.size_bytes, record._stored_sha256,
+          record._stored_object_key, record.category || null, record.document_date || null,
+          record.invoice_number || null, record.amount_cents ?? null, record.notes || null, record.state,
+          record.deleted_at || null, record.created_at || now, record.updated_at || record.created_at || now,
+          record.legacy_payload_json, record._storage_status));
       } else if (collection === "brainEntities") {
         statements.push(env.DB.prepare(
           "INSERT INTO brain_entities (tenant_id, id, entity_type, source_type, source_id, data_json, confidence, status, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -713,7 +733,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   ).bind(imported, skipped, now, tenantId, jobId, batchId));
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const firstStageCollections = ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"];
+  const firstStageCollections = ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks", "documents"];
   const firstStageTotals = {};
   for (const key of firstStageCollections) {
     if (key === collection) {
