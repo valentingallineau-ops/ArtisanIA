@@ -544,6 +544,16 @@ try {
   });
   assert.equal(unresolvedQuoteLine.status, 409, "A quote line must not be imported without its parent quote mapping.");
 
+  const invalidCommunication = {
+    collection: "communications", batch_number: 14,
+    records: [{ source_key: "artisania.communication.v5.2", legacy_id: "legacy-communication-invalid", client_legacy_id: "legacy-client-import-1", task_legacy_id: "missing-task", subject: "Échange sans tâche", legacy_payload_json: JSON.stringify({ subject: "Échange sans tâche" }) }]
+  };
+  invalidCommunication.checksum_sha256 = checksum(invalidCommunication.records);
+  const unresolvedCommunication = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST", headers: { "content-type": "application/json", Cookie: cookieA }, body: JSON.stringify(invalidCommunication)
+  });
+  assert.equal(unresolvedCommunication.status, 409, "A communication must not link to a missing task.");
+
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
     const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
@@ -949,7 +959,9 @@ try {
   assert.equal(inboundResponse.status, 201, `Inbound request should succeed: ${await inboundResponse.clone().text()}`);
   const inboundA = (await inboundResponse.json()).request;
   const inboundList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/inbound-requests`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await inboundList.json()).requests.map(item => item.id), [inboundA.id]);
+  const inboundItems = (await inboundList.json()).requests;
+  assert.ok(inboundItems.some(item => item.id === inboundA.id), "The manually created request must remain available after migration.");
+  assert.ok(inboundItems.some(item => item.name === "Demande migrée"), "The imported contact request must coexist with existing tenant data.");
 
   const updatedInbound = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/inbound-requests/${inboundA.id}`, {
     method: "PATCH",
@@ -1081,7 +1093,9 @@ try {
   assert.ok(!(await prospectsAfterConversion.json()).prospects.some(item => item.id === prospectA.id));
 
   const communicationList = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/communications`, { headers: { Cookie: cookieA } });
-  assert.deepEqual((await communicationList.json()).communications.map(item => item.id), [communicationA.id]);
+  const communicationItems = (await communicationList.json()).communications;
+  assert.ok(communicationItems.some(item => item.id === communicationA.id), "The manually created communication must remain available after migration.");
+  assert.ok(communicationItems.some(item => item.subject === "Échange migré"), "The imported communication must coexist with existing tenant data.");
 
   const eventResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/calendar-events`, {
     method: "POST",
