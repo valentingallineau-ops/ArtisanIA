@@ -212,13 +212,16 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
     if (!row) return json({ error: "not_found" }, 404);
     if (row.status !== "preview") return json({ error: "migration_job_not_cancellable", status: row.status }, 409);
     const now = new Date().toISOString();
-    const updated = await env.DB.prepare(
-      "UPDATE import_jobs SET status = 'cancelled', updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'preview'"
-    ).bind(now, tenantId, jobId).run();
-    if (!updated.meta?.changes) return json({ error: "migration_job_state_changed" }, 409);
-    await env.DB.prepare(
-      "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'migration.preview_cancelled', 'import_job', ?, '{}', ?)"
-    ).bind(crypto.randomUUID(), tenantId, user.id, jobId, now).run();
+    // Cancellation and its audit event must commit together, just like confirmation.
+    const cancellationResults = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE import_jobs SET status = 'cancelled', updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'preview'"
+      ).bind(now, tenantId, jobId),
+      env.DB.prepare(
+        "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) SELECT ?, ?, ?, 'migration.preview_cancelled', 'import_job', ?, '{}', ? WHERE changes() > 0"
+      ).bind(crypto.randomUUID(), tenantId, user.id, jobId, now)
+    ]);
+    if (!cancellationResults[0]?.meta?.changes) return json({ error: "migration_job_state_changed" }, 409);
     return json({ importJob: { id: jobId, status: "cancelled" } });
   }
 
