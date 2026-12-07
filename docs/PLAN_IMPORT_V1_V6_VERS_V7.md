@@ -122,15 +122,15 @@ La première tranche (clients, prospects, fournisseurs, chantiers, tâches, acti
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Tranche métier, financière et relation client en cours de validation — CRM, documents, échanges et demandes entrantes
+## 6. Tranche métier, financière, achats et relation client en cours de validation
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `quotes`, `quoteLines`, `invoices`, `invoicePayments`, `expenses`, `communications`, `communicationTemplates` et `inboundRequests` ;
-- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions, événements, notes, devis, lignes de devis, factures, paiements, dépenses, communications, modèles, demandes entrantes ;
-- résolution stricte des liens chantiers → clients, actions → tâches, devis → clients/chantiers, lignes → devis, factures → clients, paiements → factures, dépenses → fournisseurs, communications → contacts/tâches et demandes entrantes → contacts via `migration_id_map` ;
+- collections autorisées : `priceItems`, `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `materials`, `purchaseLists`, `purchaseListLines`, `purchaseOrders`, `purchaseOrderLines`, `quotes`, `quoteLines`, `invoices`, `invoicePayments`, `expenses`, `bankTransactions`, `communications`, `communicationTemplates` et `inboundRequests` ;
+- ordre d'envoi côté interface : tarifs, clients, prospects, fournisseurs, chantiers, tâches, actions, événements, notes, matériaux, listes d'achats, lignes, commandes fournisseurs, lignes de commande, devis, lignes de devis, factures, paiements, dépenses, transactions bancaires, communications, modèles, demandes entrantes ;
+- résolution stricte des liens chantiers → clients, actions → tâches, matériaux/commandes → fournisseurs, listes/commandes → chantiers, lignes d'achat → listes/commandes et matériaux, devis → clients/chantiers, lignes → devis/tarifs, factures → clients, paiements → factures, dépenses → fournisseurs, transactions bancaires → factures/dépenses, communications → contacts/tâches et demandes entrantes → contacts via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
