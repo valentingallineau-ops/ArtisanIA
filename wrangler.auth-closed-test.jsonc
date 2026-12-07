@@ -12,7 +12,7 @@
     "BETTER_AUTH_SECRET": "local-ci-only-better-auth-secret-never-use-in-production-000000000000",
     "AUTH_SIGNUPS_ENABLED": "false",
     "AUTH_TEST_MODE": "true",
-    "BETTER_AUTH_URL": "http://127.0.0.1:8787"
+    "BETTER_AUTH_URL": "http://127.0.0.1:8788"
   },
   "d1_databases": [
     {
