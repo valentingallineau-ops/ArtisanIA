@@ -268,7 +268,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   const parsed = await readJson(request, 65_536);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   const body = parsed.value;
-  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests", "priceItems", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "bankTransactions"].includes(body.collection) ||
+  if (!object(body) || !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "communications", "communicationTemplates", "inboundRequests", "priceItems", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "bankTransactions", "brainEntities", "brainLinks"].includes(body.collection) ||
       !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
       !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
       !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
@@ -360,6 +360,8 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
     let purchaseOrderTargetId = null;
     let linkedInvoiceTargetId = null;
     let linkedExpenseTargetId = null;
+    let fromBrainTargetId = null;
+    let toBrainTargetId = null;
     if (["jobs", "tasks", "calendarEvents", "notes", "quotes", "invoices", "communications", "inboundRequests"].includes(collection) && record.client_legacy_id) {
       const clientMap = await env.DB.prepare(
         "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'clients' AND source_id = ? LIMIT 1"
@@ -465,6 +467,19 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
         }
         priceItemTargetId = priceMap.target_id;
       }
+    }
+    if (collection === "brainLinks") {
+      const fromBrainMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'brainEntities' AND source_id = ? LIMIT 1"
+      ).bind(tenantId, record.from_entity_legacy_id).first();
+      const toBrainMap = await env.DB.prepare(
+        "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = 'brainEntities' AND source_id = ? LIMIT 1"
+      ).bind(tenantId, record.to_entity_legacy_id).first();
+      if (!fromBrainMap || fromBrainMap.target_type !== "brainEntities" || !toBrainMap || toBrainMap.target_type !== "brainEntities") {
+        return json({ error: "migration_relation_not_ready", collection, legacy_id: record.legacy_id, relation: "brain_entity" }, 409);
+      }
+      fromBrainTargetId = fromBrainMap.target_id;
+      toBrainTargetId = toBrainMap.target_id;
     }
     if (collection === "bankTransactions") {
       if (record.linked_invoice_legacy_id && record.linked_expense_legacy_id) {
@@ -627,6 +642,15 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
           record.amount_cents, record.category || null, record.status || null, linkedInvoiceTargetId, linkedExpenseTargetId,
           record.fingerprint || null, record.notes || null, record.created_at || now, record.updated_at || record.created_at || now,
           record.legacy_payload_json));
+      } else if (collection === "brainEntities") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO brain_entities (tenant_id, id, entity_type, source_type, source_id, data_json, confidence, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, record.entity_type.trim(), record.source_type || null, record.source_id || null,
+          record.data_json, record.confidence ?? 1, record.status || "confirmed", now, now));
+      } else if (collection === "brainLinks") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO brain_links (tenant_id, id, from_entity_id, to_entity_id, link_type, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(tenantId, targetId, fromBrainTargetId, toBrainTargetId, record.link_type.trim(), now));
       } else if (collection === "communications") {
         statements.push(env.DB.prepare(
           "INSERT INTO communications (tenant_id, id, legacy_id, client_id, prospect_id, contact_name_snapshot, communication_type, communication_date, subject, body, follow_up_date, follow_up_done, task_id, created_at, updated_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -683,7 +707,7 @@ async function importBusinessBatch(request, tenantId, jobId, user, env) {
   ).bind(imported, skipped, now, tenantId, jobId, batchId));
 
   const newCollectionTotal = alreadyProcessed + body.records.length;
-  const firstStageCollections = ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests"];
+  const firstStageCollections = ["priceItems", "clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes", "materials", "purchaseLists", "purchaseListLines", "purchaseOrders", "purchaseOrderLines", "quotes", "quoteLines", "invoices", "invoicePayments", "expenses", "bankTransactions", "communications", "communicationTemplates", "inboundRequests", "brainEntities", "brainLinks"];
   const firstStageTotals = {};
   for (const key of firstStageCollections) {
     if (key === collection) {
