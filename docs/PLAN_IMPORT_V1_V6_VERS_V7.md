@@ -39,7 +39,7 @@ Important : le contrôle actuel compare le digest transmis au digest stocké dan
 
 ### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-La tranche exécutable couvre désormais treize collections, dans cet ordre :
+La tranche exécutable couvre désormais seize collections, dans cet ordre :
 1. `clients`
 2. `prospects`
 3. `suppliers`
@@ -53,8 +53,11 @@ La tranche exécutable couvre désormais treize collections, dans cet ordre :
 11. `invoices`
 12. `invoicePayments`
 13. `expenses`
+14. `communications`
+15. `communicationTemplates`
+16. `inboundRequests`
 
-Les actions sont reliées à leur tâche, les lignes à leur devis, les paiements à leur facture. Les devis et factures conservent leurs liens client/chantier ; les dépenses conservent leur lien fournisseur. Les devis et leurs lignes peuvent provenir du format historique V1.
+Les actions sont reliées à leur tâche, les lignes à leur devis, les paiements à leur facture et les communications à leurs contacts/tâches. Les demandes entrantes sont reliées au prospect ou client historique. Les devis et factures conservent leurs liens client/chantier ; les dépenses conservent leur lien fournisseur. Les devis et leurs lignes peuvent provenir du format historique V1.
 
 Pour chaque élément :
 - exiger un identifiant historique non vide et un nom valide ;
@@ -78,10 +81,9 @@ Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondan
 ### Étape D — relations et collections suivantes
 
 Après la première tranche validée :
-1. communications et demandes entrantes ;
-2. tarifs, matériaux et achats ;
-3. mémoire structurée ;
-4. documents et fichiers binaires via stockage privé dédié.
+1. tarifs, matériaux et achats ;
+2. mémoire structurée ;
+3. documents et fichiers binaires via stockage privé dédié.
 
 Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
 
@@ -114,15 +116,15 @@ La première tranche (clients, prospects, fournisseurs, chantiers, tâches, acti
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Tranche métier et financière en cours de validation — CRM, chantiers, tâches, devis, factures et dépenses
+## 6. Tranche métier, financière et relation client en cours de validation — CRM, documents, échanges et demandes entrantes
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `quotes`, `quoteLines`, `invoices`, `invoicePayments` et `expenses` ;
-- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions de tâches, événements, notes, devis, lignes de devis, factures, paiements, dépenses ;
-- résolution stricte des liens chantiers → clients, actions → tâches, devis → clients/chantiers, lignes → devis, factures → clients, paiements → factures et dépenses → fournisseurs via `migration_id_map` ;
+- collections autorisées : `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `quotes`, `quoteLines`, `invoices`, `invoicePayments`, `expenses`, `communications`, `communicationTemplates` et `inboundRequests` ;
+- ordre d'envoi côté interface : clients, prospects, fournisseurs, chantiers, tâches, actions, événements, notes, devis, lignes de devis, factures, paiements, dépenses, communications, modèles, demandes entrantes ;
+- résolution stricte des liens chantiers → clients, actions → tâches, devis → clients/chantiers, lignes → devis, factures → clients, paiements → factures, dépenses → fournisseurs, communications → contacts/tâches et demandes entrantes → contacts via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
 - lots de 1 à 8 enregistrements ;
@@ -136,7 +138,7 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des treize collections, la répétition idempotente d'un lot, le refus de références parentes manquantes, les liens client/chantier/tâche/devis/facture/fournisseur et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
+Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des seize collections, la répétition idempotente d'un lot, le refus de références parentes manquantes, les liens client/chantier/tâche/devis/facture/fournisseur/communication/demande entrante et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
 
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
@@ -144,5 +146,5 @@ Limites connues à ce stade :
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
-- les communications, achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
+- les achats, mémoire, documents et fichiers binaires restent hors périmètre de cette tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
