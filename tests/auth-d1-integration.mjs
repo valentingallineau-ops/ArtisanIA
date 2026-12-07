@@ -390,7 +390,7 @@ try {
   const batchManifest = {
     ...migrationManifest,
     plan_digest: "f".repeat(64),
-    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, taskActions: 1, calendarEvents: 1, notes: 1 }
+    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, taskActions: 1, calendarEvents: 1, notes: 1, quotes: 1, quoteLines: 1, invoices: 1, invoicePayments: 1, expenses: 1 }
   };
   const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
     method: "POST",
@@ -514,7 +514,12 @@ try {
     { collection: "tasks", batch_number: 5, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Appeler le client", due_date: "2026-12-09", priority: "high", status: "todo", notes: "Tâche migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-task-import-1", title: "Appeler le client" }) }] },
     { collection: "taskActions", batch_number: 6, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-action-import-1", parent_legacy_id: "legacy-task-import-1", title: "Préparer les photos", due_date: "2026-12-08", due_time: "08:30", status: "todo", legacy_payload_json: JSON.stringify({ id: "legacy-task-action-import-1", title: "Préparer les photos" }) }] },
     { collection: "calendarEvents", batch_number: 7, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-event-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Visite du chantier", event_date: "2026-12-10", event_time: "09:30", place: "Sur place", status: "planned", notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-event-import-1", title: "Visite du chantier" }) }] },
-    { collection: "notes", batch_number: 8, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] }
+    { collection: "notes", batch_number: 8, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] },
+    { collection: "quotes", batch_number: 9, records: [{ source_key: "artisania.v1", legacy_id: "legacy-quote-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", quote_number: "DEV-2026-001", quote_date: "2026-12-07", status: "draft", vat_rate_basis_points: 2000, validity_days: 30, deposit_percent: 30, subtotal_cents: 10000, vat_cents: 2000, total_cents: 12000, client_name_snapshot: "Client migré test", client_address_snapshot: "1 rue du Test", client_phone_snapshot: "0600000001", client_email_snapshot: "client-migre@example.invalid", job_title_snapshot: "Chantier lié au client", notes: "Devis migré", sent_at: null, is_example: 0, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-quote-import-1", num: "DEV-2026-001" }) }] },
+    { collection: "quoteLines", batch_number: 10, records: [{ source_key: "artisania.v1", legacy_id: "legacy-quote-line-import-1", parent_legacy_id: "legacy-quote-import-1", category: "Matériaux", designation: "Fourniture de bois", quantity: 2, unit: "m²", unit_price_cents: 5000, indicative: 0, note: null, line_total_cents: 10000, legacy_payload_json: JSON.stringify({ designation: "Fourniture de bois", qte: 2, pu: 50 }) }] },
+    { collection: "invoices", batch_number: 11, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-invoice-import-1", client_legacy_id: "legacy-client-import-1", invoice_number: "FAC-2026-001", invoice_date: "2026-12-07", due_date: "2026-12-21", amount_cents: 12000, status: "unpaid", notes: "Facture migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-invoice-import-1", number: "FAC-2026-001" }) }] },
+    { collection: "invoicePayments", batch_number: 12, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-invoice-payment-import-1", parent_legacy_id: "legacy-invoice-import-1", payment_date: "2026-12-08", amount_cents: 6000, method: "virement", note: "Acompte reçu", legacy_payload_json: JSON.stringify({ id: "legacy-invoice-payment-import-1", amount: 60 }) }] },
+    { collection: "expenses", batch_number: 13, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-expense-import-1", supplier_legacy_id: "legacy-supplier-import-1", title: "Achat de bois", expense_date: "2026-12-08", category: "Matériaux", amount_cents: 4000, status: "paid", notes: "Dépense migrée", created_at: "2026-12-08T10:00:00.000Z", updated_at: "2026-12-08T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-expense-import-1", title: "Achat de bois" }) }] }
   ];
   const invalidTaskAction = {
     collection: "taskActions", batch_number: 6,
@@ -526,6 +531,16 @@ try {
   });
   assert.equal(unresolvedTaskAction.status, 409, "A task action must not be imported without its parent task mapping.");
 
+  const invalidQuoteLine = {
+    collection: "quoteLines", batch_number: 10,
+    records: [{ source_key: "artisania.v1", legacy_id: "legacy-quote-line-invalid", parent_legacy_id: "missing-quote", designation: "Ligne sans devis", quantity: 1, unit_price_cents: 100, indicative: 0, line_total_cents: 100, legacy_payload_json: JSON.stringify({ designation: "Ligne sans devis" }) }]
+  };
+  invalidQuoteLine.checksum_sha256 = checksum(invalidQuoteLine.records);
+  const unresolvedQuoteLine = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
+    method: "POST", headers: { "content-type": "application/json", Cookie: cookieA }, body: JSON.stringify(invalidQuoteLine)
+  });
+  assert.equal(unresolvedQuoteLine.status, 409, "A quote line must not be imported without its parent quote mapping.");
+
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
     const response = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}/batches`, {
@@ -534,7 +549,7 @@ try {
     assert.equal(response.status, 201, `${batch.collection} batch must import: ${await response.clone().text()}`);
   }
   const completedImport = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}`, { headers: { Cookie: cookieA } });
-  assert.equal((await completedImport.json()).importJob.status, "completed", "All eight first-stage collections must complete the migration.");
+  assert.equal((await completedImport.json()).importJob.status, "completed", "All thirteen first-stage collections must complete the migration.");
 
   const importedRows = executeLocalSql(
     "SELECT " +
@@ -546,9 +561,14 @@ try {
     "(SELECT COUNT(*) FROM task_actions WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-action-import-1' AND task_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='tasks' AND source_id='legacy-task-import-1')) AS task_action_count, " +
     "(SELECT COUNT(*) FROM calendar_events WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-event-import-1' AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')) AS event_count, " +
     "(SELECT COUNT(*) FROM notes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-note-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')) AS note_count, " +
-    "(SELECT COUNT(*) FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1')) AS mapping_count"
+    "(SELECT COUNT(*) FROM quotes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-quote-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')) AS quote_count, " +
+    "(SELECT COUNT(*) FROM quote_lines WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-quote-line-import-1' AND quote_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='quotes' AND source_id='legacy-quote-import-1')) AS quote_line_count, " +
+    "(SELECT COUNT(*) FROM invoices WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-invoice-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')) AS invoice_count, " +
+    "(SELECT COUNT(*) FROM invoice_payments WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-invoice-payment-import-1' AND invoice_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='invoices' AND source_id='legacy-invoice-import-1')) AS invoice_payment_count, " +
+    "(SELECT COUNT(*) FROM expenses WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-expense-import-1' AND supplier_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='suppliers' AND source_id='legacy-supplier-import-1')) AS expense_count, " +
+    "(SELECT COUNT(*) FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1','legacy-quote-import-1','legacy-quote-line-import-1','legacy-invoice-import-1','legacy-invoice-payment-import-1','legacy-expense-import-1')) AS mapping_count"
   );
-  for (const [field, expected] of [["client_count", 1], ["prospect_count", 1], ["supplier_count", 1], ["job_count", 1], ["task_count", 1], ["task_action_count", 1], ["event_count", 1], ["note_count", 1], ["mapping_count", 8]]) {
+  for (const [field, expected] of [["client_count", 1], ["prospect_count", 1], ["supplier_count", 1], ["job_count", 1], ["task_count", 1], ["task_action_count", 1], ["event_count", 1], ["note_count", 1], ["quote_count", 1], ["quote_line_count", 1], ["invoice_count", 1], ["invoice_payment_count", 1], ["expense_count", 1], ["mapping_count", 13]]) {
     assert.match(importedRows, new RegExp('"' + field + '":\\s*' + expected),
       "The imported " + field + " data and its historical relation must be persisted exactly once.");
   }
