@@ -707,7 +707,7 @@
     }
     if (active?.completed) {
       button.disabled = true;
-      button.textContent = "Deuxième étape du transfert terminée";
+      button.textContent = "Première tranche du transfert terminée";
       showMessage(status, "La première étape du transfert est déjà terminée pour ce plan. Les données locales V1–V6 sont conservées.", true);
       return;
     }
