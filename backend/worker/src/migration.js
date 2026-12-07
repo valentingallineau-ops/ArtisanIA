@@ -149,6 +149,58 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
     });
   }
 
+  if (action === "confirm" && request.method === "POST") {
+    const parsed = await readJson(request);
+    if (parsed.error) return json({ error: parsed.error }, parsed.status);
+    const body = parsed.value;
+    if (!object(body) || body.confirm_import !== true || !/^[a-f0-9]{64}$/i.test(String(body.plan_digest || ""))) {
+      return json({ error: "invalid_migration_confirmation" }, 400);
+    }
+
+    const row = await env.DB.prepare(
+      "SELECT status, manifest_json FROM import_jobs WHERE tenant_id = ? AND id = ? LIMIT 1"
+    ).bind(tenantId, jobId).first();
+    if (!row) return json({ error: "not_found" }, 404);
+
+    const manifest = parseStored(row.manifest_json);
+    const suppliedDigest = String(body.plan_digest).toLowerCase();
+    const storedDigest = String(manifest.plan_digest || "").toLowerCase();
+    if (!storedDigest || suppliedDigest !== storedDigest) {
+      return json({ error: "migration_plan_changed" }, 409);
+    }
+
+    // A repeated confirmation for the same immutable plan is safe and idempotent.
+    if (row.status === "confirmed") {
+      return json({ importJob: { id: jobId, status: "confirmed", plan_digest: storedDigest }, alreadyConfirmed: true });
+    }
+    if (row.status !== "preview") {
+      return json({ error: "migration_job_not_confirmable", status: row.status }, 409);
+    }
+    if (manifest.ready_for_import !== true || Number(manifest.error_count || 0) > 0) {
+      return json({ error: "migration_plan_not_ready" }, 409);
+    }
+    if (manifest.requires_review === true && body.review_acknowledged !== true) {
+      return json({ error: "migration_review_acknowledgement_required" }, 409);
+    }
+
+    const now = new Date().toISOString();
+    const updated = await env.DB.prepare(
+      "UPDATE import_jobs SET status = 'confirmed', updated_at = ? WHERE tenant_id = ? AND id = ? AND status = 'preview' AND json_extract(manifest_json, '$.plan_digest') = ?"
+    ).bind(now, tenantId, jobId, storedDigest).run();
+    if (!updated.meta?.changes) {
+      return json({ error: "migration_job_state_changed" }, 409);
+    }
+    await env.DB.prepare(
+      "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'migration.preview_confirmed', 'import_job', ?, ?, ?)"
+    ).bind(crypto.randomUUID(), tenantId, user.id, jobId, JSON.stringify({
+      plan_digest: storedDigest,
+      review_acknowledged: manifest.requires_review === true
+    }), now).run();
+
+    // Confirmation records consent only. It does not upload data or start an import.
+    return json({ importJob: { id: jobId, status: "confirmed", plan_digest: storedDigest }, importStarted: false });
+  }
+
   if (action === "cancel" && request.method === "POST") {
     const row = await env.DB.prepare(
       "SELECT status FROM import_jobs WHERE tenant_id = ? AND id = ? LIMIT 1"
