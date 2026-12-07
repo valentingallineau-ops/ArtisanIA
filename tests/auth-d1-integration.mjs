@@ -439,6 +439,11 @@ try {
   });
   assert.equal(migrationCancel.status, 200);
   assert.equal((await migrationCancel.json()).importJob.status, "cancelled");
+  const repeatedMigrationCancel = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}/cancel`, {
+    method: "POST",
+    headers: { Cookie: cookieA }
+  });
+  assert.equal(repeatedMigrationCancel.status, 409, "A cancelled migration must not be cancelled or audited twice.");
   const migrationAfterCancel = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${migrationPreview.id}`, { headers: { Cookie: cookieA } });
   assert.equal((await migrationAfterCancel.json()).importJob.status, "cancelled");
   const invalidMigrationPreview = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
