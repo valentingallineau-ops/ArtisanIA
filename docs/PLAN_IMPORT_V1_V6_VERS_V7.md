@@ -102,3 +102,32 @@ La première tranche (clients/prospects) ne sera considérée comme terminée qu
 - pipeline complet de validation et packaging vert.
 
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
+
+
+## 6. Première tranche en cours — clients et prospects
+
+Le Worker V7 possède désormais une première route d'exécution :
+`POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
+
+Périmètre strict actuel :
+- collections autorisées : `clients` et `prospects` uniquement ;
+- dossier obligatoirement confirmé ;
+- rôle `owner/admin` obligatoire ;
+- lots de 1 à 8 enregistrements ;
+- empreinte SHA-256 du contenu de chaque lot recalculée côté Worker ;
+- champs et tailles contrôlés avant écriture ;
+- identifiants cible créés côté serveur ;
+- correspondances persistées dans `migration_id_map` ;
+- journal des enregistrements et lots conservé ;
+- écriture du lot et journal d'audit dans une transaction D1 ;
+- même numéro de lot + même empreinte : réponse idempotente, sans seconde insertion ;
+- numéro de lot réutilisé avec un contenu différent : rejet ;
+- compteur de collection borné par le manifeste confirmé.
+
+Les tests d'intégration ont été étendus pour couvrir le checksum altéré, l'accès inter-entreprise, l'import client/prospect, la répétition du même lot et la présence des correspondances historiques. Leur résultat doit être confirmé par les workflows CI avant de considérer cette tranche validée.
+
+Limites connues à ce stade :
+- le transfert n'est pas encore relié au bouton/interface de migration de l'espace artisan ;
+- le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
+- les autres collections, les documents et les fichiers binaires restent hors périmètre de cette première tranche ;
+- aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
