@@ -1,3 +1,4 @@
+// LOCAL TEST CONFIG ONLY — never use this file for deployment; values below are disposable and must never be reused in production.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "artisania-api-auth-test-local",
