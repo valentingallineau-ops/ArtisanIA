@@ -125,6 +125,18 @@ async function migrate(url) {
   return response.json();
 }
 
+function applyBusinessSchema() {
+  const result = spawnSync("npx", [
+    "wrangler", "--config", "wrangler.auth-test.jsonc",
+    "d1", "migrations", "apply", "artisania-local", "--local"
+  ], { encoding: "utf8", timeout: 60_000 });
+  if (result.error || result.status !== 0) {
+    throw new Error("Local D1 business schema migration failed: " +
+      (result.stderr || result.error?.message || result.stdout));
+  }
+  console.log("auth-test: business D1 schema applied", result.stdout.trim());
+}
+
 async function createVerifiedUser(baseUrl, child, user) {
   const signup = await http(`${baseUrl}/api/auth/sign-up/email`, {
     method: "POST",
@@ -170,6 +182,7 @@ try {
   assert.equal(second.createdTables, 0);
   assert.equal(second.addedColumns, 0);
   console.log("Better Auth D1 migration passed: fresh and idempotent.");
+  applyBusinessSchema();
 } finally {
   await stopWrangler(migrator);
 }
@@ -197,7 +210,7 @@ try {
   const cookieB = await createVerifiedUser(baseUrl, api, userB);
 
   const meA = await http(`${baseUrl}/api/v1/me`, { headers: { Cookie: cookieA } });
-  assert.equal(meA.status, 200);
+  assert.equal(meA.status, 200, `Authenticated profile should load: ${await meA.clone().text()}`);
   const profileA = await meA.json();
   assert.equal(profileA.user.email, userA.email);
   assert.deepEqual(profileA.memberships, []);
