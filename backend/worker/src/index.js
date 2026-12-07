@@ -1141,7 +1141,7 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
           } else {
-            const migrationMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/import-jobs(?:\/([^/]+))?(?:\/(confirm|cancel))?$/);
+            const migrationMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/import-jobs(?:\/([^/]+))?(?:\/(confirm|cancel|batches))?$/);
             if (migrationMatch) {
               let tenantId = null;
               let jobId = null;
