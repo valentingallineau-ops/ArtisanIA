@@ -124,10 +124,12 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration ont été étendus pour couvrir le checksum altéré, l'accès inter-entreprise, l'import client/prospect, la répétition du même lot et la présence des correspondances historiques. Leur résultat doit être confirmé par les workflows CI avant de considérer cette tranche validée.
+Les tests d'intégration ont été étendus pour couvrir le checksum altéré, l'accès inter-entreprise, l'import client/prospect, la répétition du même lot et la présence des correspondances historiques. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont été validés par les workflows CI du 7 décembre 2026.
 
 Limites connues à ce stade :
-- le transfert n'est pas encore relié au bouton/interface de migration de l'espace artisan ;
+- le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
+- le bouton est réservé aux rôles propriétaire/administrateur et reste masqué si l'analyse détecte une erreur bloquante ;
+- la reprise des lots fonctionne tant que le contexte du dossier reste disponible dans la session ; une reprise après fermeture complète du navigateur pourra être améliorée ensuite ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
 - les autres collections, les documents et les fichiers binaires restent hors périmètre de cette première tranche ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
