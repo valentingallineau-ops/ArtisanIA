@@ -104,10 +104,14 @@ async function sha256Hex(value) {
 
 function validLegacyRecord(record, collection) {
   if (!object(record)) return "record_must_be_object";
-  const v1Collections = new Set(["quotes", "quoteLines"]);
-  const allowedSources = v1Collections.has(collection)
-    ? new Set(["artisania.v1", "artisania.business.v2"])
-    : new Set(["artisania.business.v2"]);
+  const sourceKeysByCollection = {
+    quotes: ["artisania.v1", "artisania.business.v2"],
+    quoteLines: ["artisania.v1", "artisania.business.v2"],
+    communications: ["artisania.business.v2", "artisania.communication.v5.2"],
+    communicationTemplates: ["artisania.business.v2", "artisania.communication.v5.2"],
+    inboundRequests: ["artisania.contact-agent.v6"]
+  };
+  const allowedSources = new Set(sourceKeysByCollection[collection] || ["artisania.business.v2"]);
   if (!allowedSources.has(record.source_key)) return "unsupported_source_key";
   if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
 
@@ -115,14 +119,16 @@ function validLegacyRecord(record, collection) {
     clients: "name", prospects: "name", suppliers: "name",
     jobs: "title", tasks: "title", taskActions: "title",
     calendarEvents: "title", notes: "title",
-    quotes: "quote_number", quoteLines: "designation", expenses: "title"
+    quotes: "quote_number", quoteLines: "designation", expenses: "title",
+    communicationTemplates: "name", inboundRequests: "name"
   };
   const requiredField = requiredFields[collection];
   if (!requiredField) {
-    if (!["invoices", "invoicePayments"].includes(collection)) return "unsupported_collection";
+    if (!["invoices", "invoicePayments", "communications"].includes(collection)) return "unsupported_collection";
   } else if (typeof record[requiredField] !== "string" || !record[requiredField].trim() || record[requiredField].trim().length > 500) {
     return "invalid_" + requiredField;
   }
+  if (collection === "inboundRequests" && (typeof record.message !== "string" || !record.message.trim())) return "invalid_message";
 
   const limitsByCollection = {
     clients: { address: 500, phone: 80, email: 254, notes: 5000 },
@@ -137,7 +143,10 @@ function validLegacyRecord(record, collection) {
     quoteLines: { parent_legacy_id: 200, category: 120, designation: 500, unit: 80, price_legacy_id: 200, note: 2000 },
     invoices: { client_legacy_id: 200, invoice_number: 80, invoice_date: 64, due_date: 64, status: 80, notes: 5000 },
     invoicePayments: { parent_legacy_id: 200, payment_date: 64, method: 80, note: 2000 },
-    expenses: { supplier_legacy_id: 200, title: 200, expense_date: 64, category: 120, status: 80, notes: 5000 }
+    expenses: { supplier_legacy_id: 200, title: 200, expense_date: 64, category: 120, status: 80, notes: 5000 },
+    communications: { client_legacy_id: 200, prospect_legacy_id: 200, contact_name_snapshot: 200, communication_type: 80, communication_date: 64, subject: 300, body: 5000, follow_up_date: 64, task_legacy_id: 200 },
+    communicationTemplates: { name: 200, subject: 300, body: 5000 },
+    inboundRequests: { client_legacy_id: 200, prospect_legacy_id: 200, source: 80, name: 200, phone: 80, email: 254, city: 120, address: 500, subject: 300, availability: 300, message: 10000, priority: 80, status: 80, internal_note: 5000, acknowledgement_draft: 5000 }
   };
   const limits = limitsByCollection[collection];
   if (!limits) return "unsupported_collection";
@@ -164,7 +173,8 @@ function validLegacyRecord(record, collection) {
     },
     invoices: { amount_cents: { integer: true, min: 0 } },
     invoicePayments: { amount_cents: { integer: true, min: 0 } },
-    expenses: { amount_cents: { integer: true, min: 0 } }
+    expenses: { amount_cents: { integer: true, min: 0 } },
+    communications: { follow_up_done: { integer: true, min: 0, max: 1 } }
   };
   for (const [field, rule] of Object.entries(numericByCollection[collection] || {})) {
     const value = record[field];
@@ -200,7 +210,10 @@ function validLegacyRecord(record, collection) {
     quoteLines: ["source_key", "legacy_id", "parent_legacy_id", "category", "designation", "quantity", "unit", "unit_price_cents", "price_legacy_id", "indicative", "note", "line_total_cents", "legacy_payload_json"],
     invoices: ["source_key", "legacy_id", "client_legacy_id", "invoice_number", "invoice_date", "due_date", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
     invoicePayments: ["source_key", "legacy_id", "parent_legacy_id", "payment_date", "amount_cents", "method", "note", "legacy_payload_json"],
-    expenses: ["source_key", "legacy_id", "supplier_legacy_id", "title", "expense_date", "category", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"]
+    expenses: ["source_key", "legacy_id", "supplier_legacy_id", "title", "expense_date", "category", "amount_cents", "status", "notes", "created_at", "updated_at", "legacy_payload_json"],
+    communications: ["source_key", "legacy_id", "client_legacy_id", "prospect_legacy_id", "contact_name_snapshot", "communication_type", "communication_date", "subject", "body", "follow_up_date", "follow_up_done", "task_legacy_id", "created_at", "updated_at", "legacy_payload_json"],
+    communicationTemplates: ["source_key", "legacy_id", "name", "subject", "body", "created_at", "updated_at", "legacy_payload_json"],
+    inboundRequests: ["source_key", "legacy_id", "client_legacy_id", "prospect_legacy_id", "source", "name", "phone", "email", "city", "address", "subject", "availability", "message", "priority", "status", "internal_note", "acknowledgement_draft", "created_at", "updated_at", "legacy_payload_json"]
   };
   const allowed = new Set(allowedByCollection[collection] || []);
   if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
