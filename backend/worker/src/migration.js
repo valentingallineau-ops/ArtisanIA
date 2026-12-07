@@ -27,15 +27,15 @@ function boundedInteger(value, max = 1_000_000) {
   return Number.isInteger(value) && value >= 0 && value <= max;
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = 12_288) {
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("application/json")) {
     return { error: "content_type_must_be_json", status: 415 };
   }
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > 12_288) return { error: "request_too_large", status: 413 };
+  if (declared > maxBytes) return { error: "request_too_large", status: 413 };
   const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 12_288) {
+  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
     return { error: "request_too_large", status: 413 };
   }
   try {
@@ -84,6 +84,202 @@ async function tenantAccess(user, tenantId, env, getTenantMembership) {
     return { response: json({ error: "migration_admin_required" }, 403) };
   }
   return { membership };
+}
+
+
+
+function canonicalize(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalize).join(",") + "]";
+  if (object(value)) {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalize(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(typeof value === "string" ? value : canonicalize(value));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function validLegacyRecord(record, collection) {
+  if (!object(record)) return "record_must_be_object";
+  if (record.source_key !== "artisania.business.v2") return "unsupported_source_key";
+  if (typeof record.legacy_id !== "string" || !record.legacy_id.trim() || record.legacy_id.length > 200) return "invalid_legacy_id";
+  if (typeof record.name !== "string" || !record.name.trim() || record.name.trim().length > 200) return "invalid_name";
+  const limits = collection === "clients"
+    ? { address: 500, phone: 80, email: 254, notes: 5000 }
+    : { phone: 80, email: 254, origin: 120, need: 3000, status: 80, next_contact_at: 64, notes: 5000 };
+  for (const [field, max] of Object.entries(limits)) {
+    const value = record[field];
+    if (value !== undefined && value !== null && (typeof value !== "string" || value.length > max)) return "invalid_" + field;
+  }
+  for (const field of ["created_at", "updated_at"]) {
+    const value = record[field];
+    if (value !== undefined && value !== null && (typeof value !== "string" || value.length > 64)) return "invalid_" + field;
+  }
+  if (typeof record.legacy_payload_json !== "string" || record.legacy_payload_json.length > 12_000) return "invalid_legacy_payload";
+  try {
+    const payload = JSON.parse(record.legacy_payload_json);
+    if (!object(payload)) return "invalid_legacy_payload";
+  } catch {
+    return "invalid_legacy_payload";
+  }
+  const allowed = new Set([
+    "source_key", "legacy_id", "name", "address", "phone", "email", "notes",
+    "origin", "need", "status", "next_contact_at", "created_at", "updated_at",
+    "legacy_payload_json"
+  ]);
+  if (Object.keys(record).some(key => !allowed.has(key))) return "unexpected_record_field";
+  return null;
+}
+
+async function importContactBatch(request, tenantId, jobId, user, env) {
+  const parsed = await readJson(request, 65_536);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  const body = parsed.value;
+  if (!object(body) || !["clients", "prospects"].includes(body.collection) ||
+      !boundedInteger(body.batch_number, 100_000) || body.batch_number < 1 ||
+      !Array.isArray(body.records) || body.records.length < 1 || body.records.length > 8 ||
+      !/^[a-f0-9]{64}$/i.test(String(body.checksum_sha256 || ""))) {
+    return json({ error: "invalid_migration_batch" }, 400);
+  }
+
+  const collection = body.collection;
+  const checksum = await sha256Hex(body.records);
+  if (checksum !== String(body.checksum_sha256).toLowerCase()) {
+    return json({ error: "migration_batch_checksum_mismatch" }, 409);
+  }
+  const errors = body.records.map(record => validLegacyRecord(record, collection));
+  if (errors.some(Boolean)) return json({ error: "invalid_migration_record", reasons: errors }, 400);
+  const identities = new Set();
+  for (const record of body.records) {
+    const identity = record.source_key + "\u0000" + record.legacy_id;
+    if (identities.has(identity)) return json({ error: "duplicate_record_in_batch" }, 400);
+    identities.add(identity);
+  }
+
+  const job = await env.DB.prepare(
+    "SELECT status, manifest_json FROM import_jobs WHERE tenant_id = ? AND id = ? LIMIT 1"
+  ).bind(tenantId, jobId).first();
+  if (!job) return json({ error: "not_found" }, 404);
+  if (!["confirmed", "running"].includes(job.status)) {
+    return json({ error: "migration_job_not_executable", status: job.status }, 409);
+  }
+  const manifest = parseStored(job.manifest_json);
+  if (manifest.ready_for_import !== true || Number(manifest.error_count || 0) > 0) {
+    return json({ error: "migration_plan_not_ready" }, 409);
+  }
+  const expected = Number(manifest.collection_counts?.[collection] || 0);
+  if (!Number.isInteger(expected) || expected < 1) {
+    return json({ error: "migration_collection_not_expected" }, 409);
+  }
+
+  const priorBatch = await env.DB.prepare(
+    "SELECT id, collection, checksum_sha256, total_records, imported_records, skipped_records, status FROM import_job_batches WHERE tenant_id = ? AND import_job_id = ? AND batch_number = ? LIMIT 1"
+  ).bind(tenantId, jobId, body.batch_number).first();
+  if (priorBatch) {
+    if (priorBatch.collection !== collection || priorBatch.checksum_sha256 !== checksum || priorBatch.total_records !== body.records.length) {
+      return json({ error: "migration_batch_number_conflict" }, 409);
+    }
+    if (priorBatch.status === "completed") {
+      return json({
+        batch: { id: priorBatch.id, collection, batch_number: body.batch_number, status: "completed",
+          imported_records: priorBatch.imported_records, skipped_records: priorBatch.skipped_records },
+        alreadyProcessed: true
+      });
+    }
+    return json({ error: "migration_batch_incomplete" }, 409);
+  }
+
+  const aggregate = await env.DB.prepare(
+    "SELECT COALESCE(SUM(total_records), 0) AS total FROM import_job_batches WHERE tenant_id = ? AND import_job_id = ? AND collection = ? AND status = 'completed'"
+  ).bind(tenantId, jobId, collection).first();
+  const alreadyProcessed = Number(aggregate?.total || 0);
+  if (alreadyProcessed + body.records.length > expected) {
+    return json({ error: "migration_collection_count_exceeded", expected, alreadyProcessed }, 409);
+  }
+
+  const now = new Date().toISOString();
+  const batchId = crypto.randomUUID();
+  const statements = [
+    env.DB.prepare(
+      "INSERT INTO import_job_batches (tenant_id, id, import_job_id, batch_number, collection, status, total_records, processed_records, imported_records, skipped_records, failed_records, checksum_sha256, started_at, completed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'completed', ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)"
+    ).bind(tenantId, batchId, jobId, body.batch_number, collection, body.records.length, body.records.length, checksum, now, now, now, now)
+  ];
+  let imported = 0;
+  let skipped = 0;
+
+  for (const record of body.records) {
+    const mapped = await env.DB.prepare(
+      "SELECT target_type, target_id FROM migration_id_map WHERE tenant_id = ? AND source_type = ? AND source_id = ? LIMIT 1"
+    ).bind(tenantId, collection, record.legacy_id).first();
+    if (mapped && mapped.target_type !== collection) {
+      return json({ error: "migration_identity_type_conflict", legacy_id: record.legacy_id }, 409);
+    }
+    const targetId = mapped?.target_id || crypto.randomUUID();
+    const recordHash = await sha256Hex(record);
+    if (!mapped) {
+      if (collection === "clients") {
+        statements.push(env.DB.prepare(
+          "INSERT INTO clients (tenant_id, id, legacy_id, name, address, phone, email, notes, created_at, updated_at, archived_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, record.name.trim(), record.address || null,
+          record.phone || null, record.email || null, record.notes || null,
+          record.created_at || now, record.updated_at || record.created_at || now, record.legacy_payload_json));
+      } else {
+        statements.push(env.DB.prepare(
+          "INSERT INTO prospects (tenant_id, id, legacy_id, name, phone, email, origin, need, status, next_contact_at, notes, created_at, updated_at, archived_at, legacy_payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)"
+        ).bind(tenantId, targetId, record.legacy_id, record.name.trim(), record.phone || null,
+          record.email || null, record.origin || null, record.need || null, record.status || null,
+          record.next_contact_at || null, record.notes || null, record.created_at || now,
+          record.updated_at || record.created_at || now, record.legacy_payload_json));
+      }
+      statements.push(env.DB.prepare(
+        "INSERT INTO migration_id_map (tenant_id, source_key, source_type, source_id, target_type, target_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      ).bind(tenantId, record.source_key, collection, record.legacy_id, collection, targetId, now));
+      imported++;
+    } else {
+      skipped++;
+    }
+    statements.push(env.DB.prepare(
+      "INSERT INTO import_job_records (tenant_id, import_job_id, batch_id, source_key, source_type, source_id, target_type, target_id, status, attempt_count, record_hash_sha256, error_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, ?, ?)"
+    ).bind(tenantId, jobId, batchId, record.source_key, collection, record.legacy_id,
+      collection, targetId, mapped ? "skipped" : "imported", recordHash, now, now));
+  }
+
+  const newCollectionTotal = alreadyProcessed + body.records.length;
+  const expectedFirstStage = ["clients", "prospects"].every(key => {
+    const count = Number(manifest.collection_counts?.[key] || 0);
+    if (count === 0) return true;
+    if (key === collection) return newCollectionTotal === count;
+    return false;
+  });
+  const otherCollectionsRemain = Object.entries(manifest.collection_counts || {}).some(([key, count]) =>
+    Number(count) > 0 && !["clients", "prospects"].includes(key));
+  const nextStatus = expectedFirstStage && !otherCollectionsRemain ? "completed" : "running";
+  statements.push(env.DB.prepare(
+    "UPDATE import_jobs SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND status IN ('confirmed','running')"
+  ).bind(nextStatus, now, tenantId, jobId));
+  statements.push(env.DB.prepare(
+    "INSERT INTO audit_events (id, tenant_id, actor_user_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, 'migration.batch_imported', 'import_job', ?, ?, ?)"
+  ).bind(crypto.randomUUID(), tenantId, user.id, jobId, JSON.stringify({
+    collection, batch_number: body.batch_number, total_records: body.records.length,
+    imported_records: imported, skipped_records: skipped, checksum_sha256: checksum
+  }), now));
+
+  try {
+    await env.DB.batch(statements);
+  } catch {
+    return json({ error: "migration_batch_write_failed" }, 409);
+  }
+
+  return json({
+    batch: { id: batchId, collection, batch_number: body.batch_number, status: "completed",
+      total_records: body.records.length, imported_records: imported, skipped_records: skipped },
+    collection: { name: collection, processed_records: newCollectionTotal, expected_records: expected,
+      completed: newCollectionTotal === expected },
+    importJob: { id: jobId, status: nextStatus }
+  }, 201);
 }
 
 export async function handleMigrationRequest(request, tenantId, jobId, action, user, env, getTenantMembership) {
@@ -147,6 +343,10 @@ export async function handleMigrationRequest(request, tenantId, jobId, action, u
         report: parseStored(row.report_json)
       }
     });
+  }
+
+  if (action === "batches" && request.method === "POST") {
+    return importContactBatch(request, tenantId, jobId, user, env);
   }
 
   if (action === "confirm" && request.method === "POST") {
