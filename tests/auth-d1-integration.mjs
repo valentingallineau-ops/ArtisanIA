@@ -390,7 +390,7 @@ try {
   const batchManifest = {
     ...migrationManifest,
     plan_digest: "f".repeat(64),
-    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, calendarEvents: 1, notes: 1 }
+    collection_counts: { clients: 1, prospects: 1, suppliers: 1, jobs: 1, tasks: 1, taskActions: 1, calendarEvents: 1, notes: 1 }
   };
   const batchPreviewResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs`, {
     method: "POST",
@@ -512,8 +512,9 @@ try {
 
   const relatedRecords = [
     { collection: "tasks", batch_number: 5, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Appeler le client", due_date: "2026-12-09", priority: "high", status: "todo", notes: "Tâche migrée", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-task-import-1", title: "Appeler le client" }) }] },
-    { collection: "calendarEvents", batch_number: 6, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-event-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Visite du chantier", event_date: "2026-12-10", event_time: "09:30", place: "Sur place", status: "planned", notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-event-import-1", title: "Visite du chantier" }) }] },
-    { collection: "notes", batch_number: 7, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] }
+    { collection: "taskActions", batch_number: 6, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-task-action-import-1", parent_legacy_id: "legacy-task-import-1", title: "Préparer les photos", due_date: "2026-12-08", due_time: "08:30", status: "todo", legacy_payload_json: JSON.stringify({ id: "legacy-task-action-import-1", title: "Préparer les photos" }) }] },
+    { collection: "calendarEvents", batch_number: 7, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-event-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Visite du chantier", event_date: "2026-12-10", event_time: "09:30", place: "Sur place", status: "planned", notes: null, created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-event-import-1", title: "Visite du chantier" }) }] },
+    { collection: "notes", batch_number: 8, records: [{ source_key: "artisania.business.v2", legacy_id: "legacy-note-import-1", client_legacy_id: "legacy-client-import-1", job_legacy_id: "legacy-job-import-1", title: "Compte rendu", note_date: "2026-12-07", content: "Premier échange avec le client.", created_at: "2026-12-07T10:00:00.000Z", updated_at: "2026-12-07T10:00:00.000Z", legacy_payload_json: JSON.stringify({ id: "legacy-note-import-1", title: "Compte rendu" }) }] }
   ];
   for (const batch of relatedRecords) {
     batch.checksum_sha256 = checksum(batch.records);
@@ -523,7 +524,7 @@ try {
     assert.equal(response.status, 201, `${batch.collection} batch must import: ${await response.clone().text()}`);
   }
   const completedImport = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/import-jobs/${batchJob.id}`, { headers: { Cookie: cookieA } });
-  assert.equal((await completedImport.json()).importJob.status, "completed", "All seven first-stage collections must complete the migration.");
+  assert.equal((await completedImport.json()).importJob.status, "completed", "All eight first-stage collections must complete the migration.");
 
   const importedClientRow = executeLocalSql("SELECT COUNT(*) AS count FROM clients WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-client-import-1'");
   assert.match(importedClientRow, /"count":\s*1/, "The imported client must be persisted in D1.");
@@ -535,12 +536,14 @@ try {
   assert.match(importedJobRow, /"count":\s*1/, "The imported job must be linked to the mapped client.");
   const importedTaskRow = executeLocalSql("SELECT COUNT(*) AS count FROM tasks WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1') AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')");
   assert.match(importedTaskRow, /"count":\s*1/, "The imported task must preserve client and job relations.");
+  const importedTaskActionRow = executeLocalSql("SELECT COUNT(*) AS count FROM task_actions WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-task-action-import-1' AND task_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='tasks' AND source_id='legacy-task-import-1')");
+  assert.match(importedTaskActionRow, /"count":\s*1/, "The imported task action must remain linked to its parent task.");
   const importedEventRow = executeLocalSql("SELECT COUNT(*) AS count FROM calendar_events WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-event-import-1' AND job_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='jobs' AND source_id='legacy-job-import-1')");
   assert.match(importedEventRow, /"count":\s*1/, "The imported calendar event must preserve its job relation.");
   const importedNoteRow = executeLocalSql("SELECT COUNT(*) AS count FROM notes WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-note-import-1' AND client_id=(SELECT target_id FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_type='clients' AND source_id='legacy-client-import-1')");
   assert.match(importedNoteRow, /"count":\s*1/, "The imported note must preserve its client relation.");
-  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-event-import-1','legacy-note-import-1')");
-  assert.match(importedMapping, /"count":\s*7/, "All seven legacy IDs must be mapped exactly once.");
+  const importedMapping = executeLocalSql("SELECT COUNT(*) AS count FROM migration_id_map WHERE tenant_id='" + tenantA.id + "' AND source_id IN ('legacy-client-import-1','legacy-prospect-import-1','legacy-supplier-import-1','legacy-job-import-1','legacy-task-import-1','legacy-task-action-import-1','legacy-event-import-1','legacy-note-import-1')");
+  assert.match(importedMapping, /"count":\s*8/, "All seven legacy IDs must be mapped exactly once.");
 
   const reviewManifest = {
     ...migrationManifest,
