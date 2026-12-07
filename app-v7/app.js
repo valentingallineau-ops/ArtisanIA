@@ -636,7 +636,7 @@
       renderMigrationNormalization(plan, report);
       const transferable = Boolean(plan && plan.readyForImport && report.errorCount === 0 &&
         ["owner", "admin"].includes(state.tenant?.role) && plan.collections &&
-        ["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"].some(key => (plan.collections[key] || []).length > 0));
+        ["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"].some(key => (plan.collections[key] || []).length > 0));
       transferButton.hidden = !transferable;
       transferButton.disabled = !transferable;
       showMessage(message, "Analyse et conversion préparatoire terminées. Aucun transfert n'a été effectué.", true);
@@ -771,8 +771,8 @@
       }
 
       let batchNumber = 1;
-      const totals = Object.fromEntries(["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"].map(key => [key, { imported: 0, skipped: 0 }]));
-      for (const collection of ["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"]) {
+      const totals = Object.fromEntries(["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"].map(key => [key, { imported: 0, skipped: 0 }]));
+      for (const collection of ["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"]) {
         const records = plan.collections[collection] || [];
         for (let offset = 0; offset < records.length; offset += 4) {
           const chunk = records.slice(offset, offset + 4);
@@ -793,7 +793,7 @@
       const importedTotal = Object.values(totals).reduce((sum, value) => sum + value.imported, 0);
       const skippedTotal = Object.values(totals).reduce((sum, value) => sum + value.skipped, 0);
       const remaining = Object.entries(plan.collections).filter(([key, rows]) =>
-        !["clients", "prospects", "suppliers", "jobs", "tasks", "calendarEvents", "notes"].includes(key) && Array.isArray(rows) && rows.length > 0
+        !["clients", "prospects", "suppliers", "jobs", "tasks", "taskActions", "calendarEvents", "notes"].includes(key) && Array.isArray(rows) && rows.length > 0
       ).reduce((sum, [, rows]) => sum + rows.length, 0);
       button.textContent = "Première étape du transfert terminée";
       button.disabled = true;
@@ -801,7 +801,7 @@
         importedTotal + " fiche(s) importée(s), " + skippedTotal +
         " déjà présentes et non dupliquées. " +
         (remaining ? remaining + " autre(s) élément(s) restent à migrer dans les prochaines étapes." :
-          "Les clients, prospects, fournisseurs, chantiers, tâches, événements et notes sont maintenant dans l'espace V7.") +
+          "Les clients, prospects, fournisseurs, chantiers, tâches et leurs actions, événements et notes sont maintenant dans l'espace V7.") +
         " Les données locales V1–V6 sont conservées.", true);
       active.completed = true;
       persistMigrationResume(active);
