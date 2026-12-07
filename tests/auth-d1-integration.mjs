@@ -759,7 +759,9 @@ try {
   assert.equal(taskA.client_id, clientA.id, "Task should inherit its linked job's client.");
   const tasksA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/tasks`, { headers: { Cookie: cookieA } });
   assert.equal(tasksA.status, 200);
-  assert.deepEqual((await tasksA.json()).tasks.map(item => item.id), [taskA.id]);
+  const tasksAItems = (await tasksA.json()).tasks;
+  assert.ok(tasksAItems.some(item => item.id === taskA.id), "The manually created task must remain available after migration.");
+  assert.ok(tasksAItems.some(item => item.title === "Appeler le client"), "The imported task must coexist with existing tenant data.");
 
   const updatedJobResponse = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}/jobs/${jobA.id}`, {
     method: "PATCH",
