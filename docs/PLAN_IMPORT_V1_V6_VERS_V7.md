@@ -39,16 +39,17 @@ Important : le contrôle actuel compare le digest transmis au digest stocké dan
 
 ### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-La première tranche exécutable couvre désormais sept collections, dans cet ordre :
+La première tranche exécutable couvre désormais huit collections, dans cet ordre :
 1. `clients`
 2. `prospects`
 3. `suppliers`
 4. `jobs`
 5. `tasks`
-6. `calendarEvents`
-7. `notes`
+6. `taskActions`
+7. `calendarEvents`
+8. `notes`
 
-Les tâches, événements et notes sont importés seulement après les clients et chantiers afin de résoudre leurs relations via les identifiants historiques.
+Les tâches sont importées après les clients et chantiers. Leurs actions sont ensuite reliées à leur tâche par l’identifiant historique parent. Les événements et notes conservent leurs liens client/chantier.
 
 Pour chaque élément :
 - exiger un identifiant historique non vide et un nom valide ;
@@ -99,7 +100,7 @@ Les tests doivent utiliser deux entreprises fictives et ne jamais toucher à des
 
 ## 5. Conditions de livraison
 
-La première tranche (clients, prospects, fournisseurs et chantiers) ne sera considérée comme terminée qu'après :
+La première tranche (clients, prospects, fournisseurs, chantiers, tâches, actions de tâches, événements et notes) ne sera considérée comme terminée qu'après :
 - tests unitaires et tests D1 d'intégration verts ;
 - tests de sécurité tenant et permissions verts ;
 - test de reprise/idempotence réussi ;
@@ -110,7 +111,7 @@ La première tranche (clients, prospects, fournisseurs et chantiers) ne sera con
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Première tranche validée — clients, prospects, fournisseurs et chantiers
+## 6. Première tranche en cours de validation — contacts, fournisseurs, chantiers, tâches et éléments associés
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
