@@ -34,6 +34,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
       - name: Installer les dépendances
         run: npm install --no-audit --no-fund
 
