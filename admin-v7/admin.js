@@ -51,7 +51,7 @@
     }
     items.forEach(item => {
       const row = document.createElement("tr");
-      cell(row, item.name); cell(row, item.status); cell(row, item.plan_key);
+      cell(row, item.name); cell(row, item.status); cell(row, [item.plan_key, item.subscription_status].filter(Boolean).join(" · "));
       cell(row, item.member_count); cell(row, item.created_at);
       const actionCell = document.createElement("td");
       if (role === "platform_admin") {
