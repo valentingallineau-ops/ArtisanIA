@@ -92,7 +92,7 @@ Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondan
 
 Les métadonnées des documents actifs et de la corbeille sont normalisées dans la collection `documents`. Les fichiers binaires présents dans la sauvegarde complète sont envoyés séparément vers le bucket privé R2, avant l'import des métadonnées. Le Worker contrôle l'appartenance au dossier de migration, la taille (maximum 25 Mo), le type MIME, l'empreinte SHA-256 et l'idempotence de l'envoi. Les métadonnées sont ensuite reliées aux clients, chantiers et fournisseurs via `migration_id_map`.
 
-Si le fichier binaire n'existe pas dans la sauvegarde, les métadonnées peuvent être importées avec `storage_status = 'missing'` : l'interface ne doit pas présenter ce document comme un fichier disponible. Les documents binaires ne sont pas rendus publics et aucune URL directe de bucket n'est exposée.
+Si le fichier binaire n'existe pas dans la sauvegarde, les métadonnées peuvent être importées avec `storage_status = 'missing'` : l'interface ne doit pas présenter ce document comme un fichier disponible. Les documents binaires ne sont pas rendus publics et aucune URL directe de bucket n'est exposée. Leur récupération passe par `GET /api/v1/tenants/:tenantId/documents/:documentId/content`, qui exige une session authentifiée, vérifie l'appartenance au tenant et renvoie le fichier en téléchargement privé avec `no-store` et `nosniff`.
 
 ## 4. Tests obligatoires avant activation
 
