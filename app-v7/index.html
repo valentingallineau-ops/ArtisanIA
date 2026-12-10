@@ -103,6 +103,7 @@
           <button class="nav-link" type="button" data-view="documents"><span>▧</span>Documents</button>
           <button class="nav-link" type="button" data-view="widget-installations"><span>⌘</span>Agent de contact</button>
           <button class="nav-link" type="button" data-view="company-settings"><span>⚙</span>Profil entreprise</button>
+          <button class="nav-link" type="button" data-view="team"><span>♧</span>Équipe et accès</button>
           <button class="nav-link" type="button" data-view="migration"><span>⇧</span>Migration V1–V6</button>
         </nav>
         <div class="sidebar-footer"><span class="status-dot"></span>Environnement de développement</div>
@@ -155,6 +156,14 @@
               <label>Conditions de règlement<textarea name="payment_terms" maxlength="500" rows="3"></textarea></label>
               <div><p id="company-settings-message" class="form-message" role="status" aria-live="polite"></p><button id="company-settings-save" class="button button-primary" type="submit">Enregistrer le profil</button></div>
             </form>
+          </article>
+        </section>
+        <section id="team-content" class="resource-content" hidden>
+          <article class="panel-card">
+            <p class="eyebrow">COLLABORATION</p><h2>Membres de l'entreprise</h2>
+            <p>Les rôles déterminent les possibilités de chaque compte. Le propriétaire conserve toujours le contrôle principal de l'espace.</p>
+            <p id="team-message" class="form-message" role="status" aria-live="polite"></p>
+            <div id="team-list" class="team-list"><p class="empty-state">Chargement…</p></div>
           </article>
         </section>
         <section id="migration-content" class="migration-content" hidden>
