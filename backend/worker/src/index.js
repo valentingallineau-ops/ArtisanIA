@@ -249,10 +249,11 @@ async function revokeTenantInvitation(user,tenantId,invitationId,env) {
   if (existing.accepted_at) return json({error:"invitation_already_accepted"},409);
   if (existing.revoked_at) return json({invitation:{id:invitationId,status:"revoked"}});
   const now=new Date().toISOString();
-  await env.DB.batch([
+  const results=await env.DB.batch([
     env.DB.prepare("UPDATE tenant_invitations SET revoked_at=? WHERE tenant_id=? AND id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(now,tenantId,invitationId),
-    env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'tenant.invitation_revoked','invitation',?,?,?)").bind(crypto.randomUUID(),tenantId,user.id,invitationId,JSON.stringify({email:existing.email}),now)
+    env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,?, 'tenant.invitation_revoked','invitation',?,?,? WHERE EXISTS (SELECT 1 FROM tenant_invitations WHERE tenant_id=? AND id=? AND revoked_at=?)").bind(crypto.randomUUID(),tenantId,user.id,invitationId,JSON.stringify({email:existing.email}),now,tenantId,invitationId,now)
   ]);
+  if ((results[0]?.meta?.changes||0)!==1) return json({error:"invitation_already_used"},409);
   return json({invitation:{id:invitationId,status:"revoked"}});
 }
 async function acceptTenantInvitation(user,tenantId,env,request) {
@@ -262,7 +263,7 @@ async function acceptTenantInvitation(user,tenantId,env,request) {
   const token=typeof parsed.value?.token==="string"?parsed.value.token:"";
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return json({error:"invalid_invitation_token"},400);
   const tokenHash=await invitationTokenHash(token),now=new Date().toISOString();
-  const invite=await env.DB.prepare("SELECT id,tenant_id,email,role,expires_at FROM tenant_invitations WHERE tenant_id=? AND token_hash=? AND lower(email)=lower(?) AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1").bind(tenantId,tokenHash,user.email,now).first();
+  const invite=await env.DB.prepare("SELECT i.id,i.tenant_id,i.email,i.role,i.expires_at FROM tenant_invitations i JOIN tenants t ON t.id=i.tenant_id AND t.status='active' WHERE i.tenant_id=? AND i.token_hash=? AND lower(i.email)=lower(?) AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>? LIMIT 1").bind(tenantId,tokenHash,user.email,now).first();
   if (!invite) return json({error:"invitation_invalid_or_expired"},404);
   const current=await env.DB.prepare("SELECT status FROM memberships WHERE tenant_id=? AND user_id=? LIMIT 1").bind(tenantId,user.id).first();
   if (current) return json({error:"membership_already_exists"},409);
