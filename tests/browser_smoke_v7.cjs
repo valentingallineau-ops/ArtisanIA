@@ -13,6 +13,7 @@ const { chromium } = require("playwright");
   const expenses = [];
   const requests = [];
   const communications = [];
+  const documents = [{ id: "document-test", name: "Facture-importee.pdf", mime_type: "application/pdf", size_bytes: 1234, category: "facture", document_date: "2026-12-01", storage_status: "stored", created_at: "2026-12-03T10:00:00.000Z" }];
   const widgets = [];
   let tenantCreated = false;
   const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", member_count: 1, created_at: "2026-12-03" }];
@@ -30,6 +31,12 @@ const { chromium } = require("playwright");
     if (path === "/api/v1/platform/audit-events" && method === "GET") return send(200, { events: [{ action: "tenant.created", entity_type: "tenant", entity_id: tenant.id, created_at: "2026-12-03" }] });
     const statusMatch = path.match(/^\/api\/v1\/platform\/tenants\/([^/]+)\/status$/);
     if (statusMatch && method === "PATCH") { platformTenants[0].status = JSON.parse(req.postData()).status; return send(200, { tenant: { id: tenant.id, status: platformTenants[0].status } }); }
+    const documentContentMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/);
+    if (documentContentMatch && method === "GET") return route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="Facture-importee.pdf"' },
+      body: Buffer.from("%PDF-1.4 test document")
+    });
     const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|tasks|suppliers|inbound-requests|invoices|expenses|communications|widget-installations)$/);
     if (resourceMatch) {
       const resource = resourceMatch[2];
@@ -49,6 +56,7 @@ const { chromium } = require("playwright");
       if (resource === "expenses" && method === "GET") return send(200, { expenses });
       if (resource === "expenses" && method === "POST") { const item = { id: "expense-test", ...JSON.parse(req.postData()) }; expenses.push(item); assert.equal(item.amount_cents, 4599); return send(201, { expense: item }); }
       if (resource === "communications" && method === "GET") return send(200, { communications });
+      if (resource === "documents" && method === "GET") return send(200, { documents });
       if (resource === "communications" && method === "POST") { const item = { id: "communication-test", ...JSON.parse(req.postData()) }; communications.push(item); return send(201, { communication: item }); }
       if (resource === "widget-installations" && method === "GET") return send(200, { widgets });
       if (resource === "widget-installations" && method === "POST") { const item = { id: "widget-test", public_id: "a".repeat(64), status: "disabled", ...JSON.parse(req.postData()) }; widgets.push(item); return send(201, { widget: item }); }
@@ -112,6 +120,13 @@ const { chromium } = require("playwright");
     await page.locator('#dialog-fields [name="message"]').fill("Demande de rénovation de toiture.");
     await page.locator("#save-record-button").click();
     await page.getByText("Contact manuel V7", { exact: true }).waitFor();
+    await page.locator('[data-view="documents"]').click();
+    await page.getByText("Facture-importee.pdf", { exact: true }).waitFor();
+    assert.equal(await page.locator("#create-record-button").isVisible(), false, "The document library is read-only in this release.");
+    const documentDownload = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Télécharger" }).click();
+    const downloadedDocument = await documentDownload;
+    assert.equal(downloadedDocument.suggestedFilename(), "Facture-importee.pdf");
     await page.locator('[data-view="communications"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="client_id"]').selectOption("client-test");
