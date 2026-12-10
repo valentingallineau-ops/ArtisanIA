@@ -11,6 +11,7 @@ La V7 prépare la transformation d'ArtisanIA en plateforme multi-entreprises : u
 - Cloisonnement des données par entreprise dans Cloudflare D1.
 - API pour clients, prospects, chantiers, tâches, fournisseurs, factures, dépenses, demandes, communications et agenda.
 - Bibliothèque de documents importés : liste tenant-scoped et téléchargement privé via l'API, sans URL publique R2.
+- Profil professionnel d'entreprise : coordonnées, informations légales, TVA, assurance et paramètres par défaut des devis, avec droits de modification contrôlés.
 - Migration V1–V6 : transfert progressif des 26 collections inventoriées et des fichiers Documents V4, avec reprise idempotente et contrôles d'intégrité.
 - Configuration du widget, domaines autorisés, réception de demandes, détection client/prospect et limitation de débit.
 - Console d'administration avec contrôle des rôles côté serveur.
