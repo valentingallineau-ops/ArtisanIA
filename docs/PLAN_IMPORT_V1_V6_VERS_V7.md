@@ -39,7 +39,7 @@ Important : le contrôle actuel compare le digest transmis au digest stocké dan
 
 ### Étape B — premier périmètre : contacts, fournisseurs et chantiers
 
-La tranche exécutable couvre désormais vingt-trois collections, dans cet ordre :
+La tranche exécutable couvre désormais vingt-six collections, dans cet ordre :
 1. `priceItems`
 2. `clients`
 3. `prospects`
@@ -65,6 +65,7 @@ La tranche exécutable couvre désormais vingt-trois collections, dans cet ordre
 23. `inboundRequests`
 24. `brainEntities`
 25. `brainLinks`
+26. `documents`
 
 Les actions sont reliées à leur tâche, les lignes à leur devis, les paiements à leur facture, les lignes d'achat à leur liste ou commande et les communications à leurs contacts/tâches. Les demandes entrantes sont reliées au prospect ou client historique. Les devis et factures conservent leurs liens client/chantier ; les dépenses et matériaux conservent leur lien fournisseur. Les mouvements bancaires peuvent être rapprochés d'une facture ou d'une dépense. Les prix V1 et les lignes commerciales conservent leur identifiant historique. Les entités de mémoire structurée et leurs liens sont importés en conservant leurs données JSON, leur niveau de confiance et leurs relations.
 
@@ -87,12 +88,11 @@ Pour les chantiers, le `client_legacy_id` doit être résolu via la correspondan
 - Exposer un état de progression sans données personnelles superflues.
 - Terminer le dossier uniquement lorsque toutes les collections attendues sont traitées et contrôlées.
 
-### Étape D — relations et collections suivantes
+### Étape D — documents et fichiers binaires
 
-Après la première tranche validée :
-1. documents et fichiers binaires via stockage privé dédié.
+Les métadonnées des documents actifs et de la corbeille sont normalisées dans la collection `documents`. Les fichiers binaires présents dans la sauvegarde complète sont envoyés séparément vers le bucket privé R2, avant l'import des métadonnées. Le Worker contrôle l'appartenance au dossier de migration, la taille (maximum 25 Mo), le type MIME, l'empreinte SHA-256 et l'idempotence de l'envoi. Les métadonnées sont ensuite reliées aux clients, chantiers et fournisseurs via `migration_id_map`.
 
-Chaque relation doit être résolue via `migration_id_map`, jamais par rapprochement approximatif de noms. Les fichiers binaires nécessitent un flux distinct et des contrôles de taille, type, empreinte et autorisation.
+Si le fichier binaire n'existe pas dans la sauvegarde, les métadonnées peuvent être importées avec `storage_status = 'missing'` : l'interface ne doit pas présenter ce document comme un fichier disponible. Les documents binaires ne sont pas rendus publics et aucune URL directe de bucket n'est exposée.
 
 ## 4. Tests obligatoires avant activation
 
@@ -123,14 +123,14 @@ La première tranche (clients, prospects, fournisseurs, chantiers, tâches, acti
 Aucune migration de données réelles, aucun déploiement Cloudflare et aucun basculement de la V6 ne sont effectués sans validation explicite de l'utilisateur.
 
 
-## 6. Tranche métier, financière, achats et relation client en cours de validation
+## 6. Tranche métier, financière, achats, relation client, mémoire et documents
 
 Le Worker V7 possède désormais une première route d'exécution :
 `POST /api/v1/tenants/:tenantId/import-jobs/:jobId/batches`
 
 Périmètre strict actuel :
-- collections autorisées : `priceItems`, `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `materials`, `purchaseLists`, `purchaseListLines`, `purchaseOrders`, `purchaseOrderLines`, `quotes`, `quoteLines`, `invoices`, `invoicePayments`, `expenses`, `bankTransactions`, `communications`, `communicationTemplates`, `inboundRequests`, `brainEntities` et `brainLinks` ;
-- ordre d'envoi côté interface : tarifs, clients, prospects, fournisseurs, chantiers, tâches, actions, événements, notes, matériaux, listes d'achats, lignes, commandes fournisseurs, lignes de commande, devis, lignes de devis, factures, paiements, dépenses, transactions bancaires, communications, modèles, demandes entrantes, entités de mémoire, liens de mémoire ;
+- collections autorisées : `priceItems`, `clients`, `prospects`, `suppliers`, `jobs`, `tasks`, `taskActions`, `calendarEvents`, `notes`, `materials`, `purchaseLists`, `purchaseListLines`, `purchaseOrders`, `purchaseOrderLines`, `quotes`, `quoteLines`, `invoices`, `invoicePayments`, `expenses`, `bankTransactions`, `communications`, `communicationTemplates`, `inboundRequests`, `brainEntities`, `brainLinks` et `documents` ;
+- ordre d'envoi côté interface : tarifs, clients, prospects, fournisseurs, chantiers, tâches, actions, événements, notes, matériaux, listes d'achats, lignes, commandes fournisseurs, lignes de commande, devis, lignes de devis, factures, paiements, dépenses, transactions bancaires, communications, modèles, demandes entrantes, entités de mémoire, liens de mémoire, puis métadonnées documentaires (après transfert des fichiers binaires présents) ;
 - résolution stricte des liens chantiers → clients, actions → tâches, matériaux/commandes → fournisseurs, listes/commandes → chantiers, lignes d'achat → listes/commandes et matériaux, devis → clients/chantiers, lignes → devis/tarifs, factures → clients, paiements → factures, dépenses → fournisseurs, transactions bancaires → factures/dépenses, communications → contacts/tâches, demandes entrantes → contacts et liens de mémoire → entités via `migration_id_map` ;
 - dossier obligatoirement confirmé ;
 - rôle `owner/admin` obligatoire ;
@@ -145,7 +145,7 @@ Périmètre strict actuel :
 - numéro de lot réutilisé avec un contenu différent : rejet ;
 - compteur de collection borné par le manifeste confirmé.
 
-Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des vingt-cinq collections, la répétition idempotente d'un lot, le refus de références parentes manquantes, les liens client/chantier/tâche/devis/facture/fournisseur/communication/demande entrante/achat/banque et la conservation des fiches préexistantes. Les tests d'intégration D1, les tests de permissions/isolation, le smoke test navigateur, le test d'espace artisan/administrateur et le packaging ont tous été validés par les workflows CI du 7 décembre 2026.
+Les tests d'intégration couvrent le checksum altéré, l'accès inter-entreprise, l'import des vingt-six collections, l'envoi d'un fichier binaire vers le bucket R2 local, le contrôle SHA-256, la répétition idempotente de cet envoi, la répétition idempotente d'un lot, le refus de références parentes manquantes, les liens client/chantier/tâche/devis/facture/fournisseur/communication/demande entrante/achat/banque/mémoire/document et la conservation des fiches préexistantes. Les tests D1, les permissions et l'isolation, le smoke test navigateur, le test des espaces artisan/administrateur et le packaging ont été validés par les workflows CI du 10 décembre 2026.
 
 Limites connues à ce stade :
 - le bouton de transfert de l'espace artisan est maintenant relié à cette API ; l'utilisateur confirme explicitement le transfert après l'analyse ;
@@ -153,6 +153,6 @@ Limites connues à ce stade :
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
 - le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
-- les documents et fichiers binaires restent hors périmètre de cette tranche ;
-- les documents et métadonnées documentaires ne sont pas encore importés : le stockage objet privé (R2) et le contrôle de disponibilité des binaires doivent être configurés avant d'activer cette étape ;
+- le bucket R2 `artisania-documents` est déclaré dans la configuration, mais doit encore être créé dans le compte Cloudflare cible avant tout déploiement réel ; aucun bucket distant n'a été créé par ces travaux ;
+- le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot et de chaque fichier binaire est recalculé et vérifié ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
