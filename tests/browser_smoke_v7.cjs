@@ -15,6 +15,7 @@ const { chromium } = require("playwright");
   const communications = [];
   const documents = [{ id: "document-test", name: "Facture-importee.pdf", mime_type: "application/pdf", size_bytes: 1234, category: "facture", document_date: "2026-12-01", storage_status: "stored", created_at: "2026-12-03T10:00:00.000Z" }];
   const teamMembers = [{ user_id: "user-test", name: "Test", email: "artisan@example.test", role: "owner", status: "active", created_at: "2026-12-03" }, { user_id: "user-colleague", name: "Camille", email: "camille@example.test", role: "member", status: "active", created_at: "2026-12-04" }];
+  const teamInvitations = [];
   const widgets = [];
   let tenantCreated = false;
   const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", subscription_status: "free", member_count: 1, created_at: "2026-12-03" }];
@@ -32,6 +33,23 @@ const { chromium } = require("playwright");
     if (path === "/api/v1/platform/audit-events" && method === "GET") return send(200, { events: [{ action: "tenant.created", entity_type: "tenant", entity_id: tenant.id, created_at: "2026-12-03" }] });
     const statusMatch = path.match(/^\/api\/v1\/platform\/tenants\/([^/]+)\/status$/);
     if (statusMatch && method === "PATCH") { platformTenants[0].status = JSON.parse(req.postData()).status; return send(200, { tenant: { id: tenant.id, status: platformTenants[0].status } }); }
+    const inviteAcceptMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/accept$/);
+    if (inviteAcceptMatch && method === "POST") return send(200, { membership: { tenant_id: tenant.id, role: "member", status: "active" } });
+    const inviteMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations$/);
+    if (inviteMatch && method === "GET") return send(200, { invitations: teamInvitations });
+    if (inviteMatch && method === "POST") {
+      const input = JSON.parse(req.postData());
+      const invitation = { id: "invite-"+(teamInvitations.length+1), email: input.email, role: input.role, expires_at: "2026-12-17T10:00:00.000Z", created_at: "2026-12-10T10:00:00.000Z", status: "pending" };
+      teamInvitations.push(invitation);
+      return send(201, { invitation, token: "A".repeat(43) });
+    }
+    const revokeInviteMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/([^/]+)$/);
+    if (revokeInviteMatch && method === "DELETE") {
+      const invitation = teamInvitations.find(item => item.id === revokeInviteMatch[2]);
+      if (!invitation) return send(404, { error: "invitation_not_found" });
+      invitation.status = "revoked";
+      return send(200, { invitation: { id: invitation.id, status: "revoked" } });
+    }
     const teamMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/);
     if (teamMatch && method === "GET") return send(200, { members: teamMembers });
     if (teamMatch && method === "PATCH") { const input = JSON.parse(req.postData()); const member = teamMembers.find(item => item.user_id === input.user_id); if (!member) return send(404, { error: "member_not_found" }); Object.assign(member, input); return send(200, { member }); }
@@ -147,6 +165,14 @@ const { chromium } = require("playwright");
     await page.locator("#team-list").getByRole("button", { name: "Enregistrer" }).click();
     await page.getByText("Les autorisations de Camille ont été mises à jour.", { exact: true }).waitFor();
     assert.equal(teamMembers.find(item => item.user_id === "user-colleague").role, "admin");
+    await page.locator('#team-invitation-form [name="email"]').fill("nouveau@atelier.fr");
+    await page.locator('#team-invitation-form [name="role"]').selectOption("admin");
+    await page.locator("#team-invitation-submit").click();
+    await page.getByText("Lien créé. Il ne sera plus affiché après avoir quitté cette page : copiez-le maintenant.", { exact: true }).waitFor();
+    assert.equal(await page.locator("#team-invitation-link").inputValue().then(value => value.includes("invitation=")), true);
+    assert.equal(teamInvitations[0].email, "nouveau@atelier.fr");
+    await page.locator("#team-invitation-list").getByRole("button", { name: "Révoquer" }).click();
+    await page.locator("#team-invitation-list").getByText("Révoquée", { exact: true }).waitFor();
     await page.locator('[data-view="migration"]').click();
     const migrationSources = {
       v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1", label: "Tarif test", pu: 10 }], quotes: [] }),
