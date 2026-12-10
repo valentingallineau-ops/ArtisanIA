@@ -196,6 +196,88 @@ async function handleTenantMembers(user, tenantId, env, request) {
   return json({member:{user_id:targetId,role,status,updated_at:now}});
 }
 
+
+function invitationToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+}
+async function invitationTokenHash(token) {
+  const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+}
+async function handleTenantInvitations(user,tenantId,env,request) {
+  const membership=await getTenantMembership(user,tenantId,env);
+  if (!membership) return json({error:"not_found"},404);
+  if (membership.role!=="owner") return json({error:"owner_required"},403);
+  if (request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT id,email,role,expires_at,created_at,accepted_at,revoked_at FROM tenant_invitations WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100").bind(tenantId).all();
+    const now=new Date().toISOString();
+    return json({invitations:(rows.results||[]).map(row=>({...row,status:row.accepted_at?"accepted":row.revoked_at?"revoked":row.expires_at<=now?"expired":"pending"}))});
+  }
+  if (request.method!=="POST") return json({error:"method_not_allowed"},405);
+  const parsed=await readJson(request,4096);
+  if (parsed.error) return json({error:parsed.error},parsed.status);
+  const input=parsed.value&&typeof parsed.value==="object"&&!Array.isArray(parsed.value)?parsed.value:null;
+  const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
+  const role=input?.role==="admin"?"admin":input?.role==="member"?"member":null;
+  if (!email||email.length>254||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!role) return json({error:"invalid_invitation"},400);
+  const existingUser=await env.DB.prepare('SELECT id FROM "user" WHERE lower(email)=? LIMIT 1').bind(email).first();
+  if (existingUser) {
+    const existingMembership=await env.DB.prepare("SELECT status FROM memberships WHERE tenant_id=? AND user_id=? LIMIT 1").bind(tenantId,existingUser.id).first();
+    if (existingMembership) return json({error:"member_already_exists"},409);
+  }
+  const now=new Date(),createdAt=now.toISOString(),expiresAt=new Date(now.getTime()+7*24*60*60*1000).toISOString();
+  const pending=await env.DB.prepare("SELECT id FROM tenant_invitations WHERE tenant_id=? AND lower(email)=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1").bind(tenantId,email,createdAt).first();
+  if (pending) return json({error:"invitation_already_pending"},409);
+  const token=invitationToken(),tokenHash=await invitationTokenHash(token),id=crypto.randomUUID();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_invitations (id,tenant_id,email,role,token_hash,created_by_user_id,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(id,tenantId,email,role,tokenHash,user.id,expiresAt,createdAt),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'tenant.invitation_created','invitation',?,?,?)").bind(crypto.randomUUID(),tenantId,user.id,id,JSON.stringify({email,role,expires_at:expiresAt}),createdAt)
+    ]);
+  } catch { return json({error:"invitation_creation_failed"},500); }
+  return json({invitation:{id,email,role,expires_at:expiresAt,created_at:createdAt},token},201);
+}
+async function revokeTenantInvitation(user,tenantId,invitationId,env) {
+  const membership=await getTenantMembership(user,tenantId,env);
+  if (!membership) return json({error:"not_found"},404);
+  if (membership.role!=="owner") return json({error:"owner_required"},403);
+  const existing=await env.DB.prepare("SELECT id,email,accepted_at,revoked_at FROM tenant_invitations WHERE tenant_id=? AND id=? LIMIT 1").bind(tenantId,invitationId).first();
+  if (!existing) return json({error:"invitation_not_found"},404);
+  if (existing.accepted_at) return json({error:"invitation_already_accepted"},409);
+  if (existing.revoked_at) return json({invitation:{id:invitationId,status:"revoked"}});
+  const now=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE tenant_invitations SET revoked_at=? WHERE tenant_id=? AND id=? AND accepted_at IS NULL AND revoked_at IS NULL").bind(now,tenantId,invitationId),
+    env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'tenant.invitation_revoked','invitation',?,?,?)").bind(crypto.randomUUID(),tenantId,user.id,invitationId,JSON.stringify({email:existing.email}),now)
+  ]);
+  return json({invitation:{id:invitationId,status:"revoked"}});
+}
+async function acceptTenantInvitation(user,tenantId,env,request) {
+  if (!user.emailVerified||typeof user.email!=="string"||!user.email) return json({error:"verified_email_required"},403);
+  const parsed=await readJson(request,4096);
+  if (parsed.error) return json({error:parsed.error},parsed.status);
+  const token=typeof parsed.value?.token==="string"?parsed.value.token:"";
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return json({error:"invalid_invitation_token"},400);
+  const tokenHash=await invitationTokenHash(token),now=new Date().toISOString();
+  const invite=await env.DB.prepare("SELECT id,tenant_id,email,role,expires_at FROM tenant_invitations WHERE tenant_id=? AND token_hash=? AND lower(email)=lower(?) AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1").bind(tenantId,tokenHash,user.email,now).first();
+  if (!invite) return json({error:"invitation_invalid_or_expired"},404);
+  const current=await env.DB.prepare("SELECT status FROM memberships WHERE tenant_id=? AND user_id=? LIMIT 1").bind(tenantId,user.id).first();
+  if (current) return json({error:"membership_already_exists"},409);
+  const acceptedAt=new Date().toISOString();
+  try {
+    const results=await env.DB.batch([
+      env.DB.prepare("UPDATE tenant_invitations SET accepted_at=? WHERE id=? AND tenant_id=? AND token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? AND lower(email)=lower(?)").bind(acceptedAt,invite.id,tenantId,tokenHash,acceptedAt,user.email),
+      env.DB.prepare("INSERT INTO memberships (tenant_id,user_id,role,status,created_at,updated_at) SELECT tenant_id,?,role,'active',?,? FROM tenant_invitations WHERE id=? AND tenant_id=? AND accepted_at=? AND lower(email)=lower(?)").bind(user.id,acceptedAt,acceptedAt,invite.id,tenantId,acceptedAt,user.email),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) SELECT ?,?,?, 'tenant.invitation_accepted','membership',?,?,? WHERE EXISTS (SELECT 1 FROM tenant_invitations WHERE id=? AND accepted_at=?)").bind(crypto.randomUUID(),tenantId,user.id,user.id,JSON.stringify({invitation_id:invite.id,role:invite.role}),acceptedAt,invite.id,acceptedAt)
+    ]);
+    if ((results[0]?.meta?.changes||0)!==1||(results[1]?.meta?.changes||0)!==1) return json({error:"invitation_already_used"},409);
+  } catch { return json({error:"invitation_acceptance_failed"},409); }
+  return json({membership:{tenant_id:tenantId,role:invite.role,status:"active"},tenant:{id:tenantId}});
+}
+
 const COMPANY_SETTING_FIELDS = Object.freeze({legal_name:180,legal_form:80,siren:20,rcs:120,capital:80,address:500,phone:80,email:254,vat_number:40,insurer:180,insurance_policy:120,insurance_label:120,mediator:180,payment_terms:500});
 async function handleCompanySettings(user, tenantId, env, request) {
   const membership = await getTenantMembership(user, tenantId, env);
@@ -1224,6 +1306,19 @@ export default {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
+
+          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/accept$/) && request.method === "POST") {
+            const invitationAcceptMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/accept$/);
+            try { response=await acceptTenantInvitation(session.user,decodeURIComponent(invitationAcceptMatch[1]),env,request); }
+            catch { response=json({error:"invitation_acceptance_unavailable"},503); }
+          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations$/)) {
+            const invitationMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations$/);
+            try { response=await handleTenantInvitations(session.user,decodeURIComponent(invitationMatch[1]),env,request); }
+            catch { response=json({error:"invitations_unavailable"},503); }
+          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/([^/]+)$/) && request.method === "DELETE") {
+            const revokeMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/([^/]+)$/);
+            try { response=await revokeTenantInvitation(session.user,decodeURIComponent(revokeMatch[1]),decodeURIComponent(revokeMatch[2]),env); }
+            catch { response=json({error:"invitation_revocation_unavailable"},503); }
           } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/)) {
             const memberMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/);
             try { response = await handleTenantMembers(session.user, decodeURIComponent(memberMatch[1]), env, request); }
