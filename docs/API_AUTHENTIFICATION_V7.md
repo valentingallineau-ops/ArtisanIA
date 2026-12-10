@@ -37,6 +37,8 @@ Les premières routes de données sont reliées à l'authentification :
 - `GET /api/v1/tenants` : liste des entreprises accessibles par la session.
 - `POST /api/v1/tenants` : création d'une entreprise, adhésion propriétaire et forfait gratuit dans une seule opération D1.
 - `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
+- `GET /api/v1/tenants/:tenantId/members` : liste les membres de l'entreprise après vérification de l'adhésion active.
+- `PATCH /api/v1/tenants/:tenantId/members` : modifie le rôle (`member` ou `admin`) et l'état d'accès (`active` ou `suspended`) d'un membre existant. Seul le propriétaire peut gérer les accès ; son propre compte est protégé et chaque changement est audité.
 - `GET /api/v1/tenants/:tenantId/company-settings` : lit le profil professionnel de l'entreprise après vérification de l'adhésion active.
 - `PATCH /api/v1/tenants/:tenantId/company-settings` : met à jour les champs autorisés du profil (coordonnées, identifiants légaux, TVA, assurance, paramètres de devis). Seuls les rôles `owner` et `admin` peuvent écrire ; les champs numériques sont bornés et chaque modification est auditée.
 - `GET /api/v1/tenants/:tenantId/documents` : liste les métadonnées des documents actifs (maximum 500), après vérification de l'adhésion active. Les clés d'objets R2 ne sont jamais renvoyées.
