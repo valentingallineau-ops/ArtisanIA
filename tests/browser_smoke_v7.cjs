@@ -4,7 +4,7 @@ const { chromium } = require("playwright");
 (async () => {
   const browser = await chromium.launch({ headless: true });
   let signedIn = false;
-  const tenant = { id: "tenant-test-1", name: "Atelier de test", role: "owner", plan: "free" };
+  const tenant = { id: "tenant-test-1", name: "Atelier de test", role: "owner", plan: "free", planLabel: "Gratuit - prototype", subscriptionStatus: "free" };
   const clients = [];
   const jobs = [];
   const tasks = [];
@@ -82,6 +82,7 @@ const { chromium } = require("playwright");
     await page.locator("#company-form [name=name]").fill(tenant.name);
     await page.locator("#company-form button[type=submit]").click();
     await page.getByRole("heading", { name: "Vue d'ensemble" }).waitFor();
+    await page.getByText("Gratuit - prototype · free", { exact: true }).waitFor();
     await page.locator('[data-view="clients"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="name"]').fill("Client navigateur V7");
