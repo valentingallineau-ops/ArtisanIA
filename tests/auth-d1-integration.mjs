@@ -639,7 +639,7 @@ try {
   const documentIdResult = executeLocalSql(
     "SELECT id AS document_id FROM documents WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-document-import-1' LIMIT 1"
   );
-  const documentIdMatch = documentIdResult.match(/"document_id"\\s*:\\s*"([^"]+)"/);
+  const documentIdMatch = documentIdResult.match(/"document_id"\s*:\s*"([^"]+)"/);
   assert.ok(documentIdMatch, "The imported document must have a server-generated target ID.");
   const documentDownload = await http(
     `${baseUrl}/api/v1/tenants/${tenantA.id}/documents/${encodeURIComponent(documentIdMatch[1])}/content`,
