@@ -1263,6 +1263,9 @@ try {
   assert.equal(revokeCreate.status,201);
   const revokeInvite=await http(invitationUrl+"/"+(await revokeCreate.json()).invitation.id,{method:"DELETE",headers:{Cookie:cookieA}});
   assert.equal(revokeInvite.status,200);
+  const revokedToken=(await revokeCreate.clone().json()).token;
+  const revokedAcceptance=await http(baseUrl+"/api/v1/tenants/"+tenantA.id+"/invitations/accept",{method:"POST",headers:{"Content-Type":"application/json",Cookie:cookieB},body:JSON.stringify({token:revokedToken})});
+  assert.equal(revokedAcceptance.status,404,"Revoked invitation links must not grant access.");
   const revokedInviteList=(await (await http(invitationUrl,{headers:{Cookie:cookieA}})).json()).invitations;
   assert.ok(revokedInviteList.some(item=>item.email==="revoked@example.invalid"&&item.status==="revoked"));
   const teamUrl=baseUrl+"/api/v1/tenants/"+tenantA.id+"/members";
