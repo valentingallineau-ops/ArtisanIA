@@ -348,16 +348,19 @@
     document.querySelectorAll(".nav-link").forEach(button => button.classList.toggle("active", button.dataset.view === view));
     const overview = view === "overview";
     const migration = view === "migration";
+    const companySettings = view === "company-settings";
     $("#overview-content").hidden = !overview;
-    $("#resource-content").hidden = overview || migration;
+    $("#resource-content").hidden = overview || migration || companySettings;
     $("#migration-content").hidden = !migration;
+    $("#company-settings-content").hidden = !companySettings;
     const config = resources[view];
-    $("#view-title").textContent = overview ? "Vue d'ensemble" : migration ? "Migration V1–V6" : config?.title || "Espace";
-    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : migration ? "Préparez vos données locales sans les transférer." : config?.description || "";
-    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : migration ? "PRÉPARER LA TRANSITION" : "GESTION DE L'ENTREPRISE";
+    $("#view-title").textContent = overview ? "Vue d'ensemble" : migration ? "Migration V1–V6" : companySettings ? "Profil de l'entreprise" : config?.title || "Espace";
+    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : migration ? "Préparez vos données locales sans les transférer." : companySettings ? "Les coordonnées et informations administratives de votre entreprise." : config?.description || "";
+    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : migration ? "PRÉPARER LA TRANSITION" : companySettings ? "PARAMÈTRES ENTREPRISE" : "GESTION DE L'ENTREPRISE";
     $("#create-record-button").hidden = !(config && config.fields);
     if (overview) return loadOverview();
     if (migration) return;
+    if (companySettings) return loadCompanySettings();
     return loadResource(view);
   }
 
@@ -885,6 +888,41 @@
         " Le dossier et les lots déjà enregistrés sont conservés ; relancer reprendra sans dupliquer les lots terminés.");
     }
   }
+
+
+  async function loadCompanySettings() {
+    const form=$("#company-settings-form"), status=$("#company-settings-message");
+    showMessage(status,"Chargement des informations…");
+    try {
+      const result=await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/company-settings");
+      const settings=result.settings||{};
+      for (const field of form.elements) {
+        if (!field.name) continue;
+        if (field.type==="checkbox") field.checked=Number(settings[field.name])===1;
+        else field.value=settings[field.name]==null?"":String(settings[field.name]);
+      }
+      const editable=["owner","admin"].includes(state.tenant.role);
+      for (const field of form.elements) field.disabled=!editable;
+      $("#company-settings-save").hidden=!editable;
+      showMessage(status,editable?"Informations de l'entreprise chargées.":"Consultation seule : seuls le propriétaire et les administrateurs peuvent modifier ces informations.",true);
+    } catch(error) { showMessage(status,error.message); }
+  }
+  $("#company-settings-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,button=$("#company-settings-save"),body={};
+    button.disabled=true; showMessage($("#company-settings-message"),"Enregistrement…");
+    for (const field of form.elements) {
+      if (!field.name||field.disabled) continue;
+      if (field.type==="checkbox") body[field.name]=field.checked;
+      else if (field.type==="number") body[field.name]=field.value===""?null:Number(field.value);
+      else body[field.name]=field.value.trim()||null;
+    }
+    try {
+      await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/company-settings",{method:"PATCH",body});
+      showMessage($("#company-settings-message"),"Profil de l'entreprise enregistré.",true);
+    } catch(error) { showMessage($("#company-settings-message"),error.message); }
+    finally { button.disabled=false; }
+  });
 
   async function loadOverview() {
     showMessage($("#workspace-message"), "");
