@@ -318,7 +318,8 @@
     }
     $("#company-name").textContent = state.tenant.name;
     $("#company-avatar").textContent = (state.tenant.name || "A").trim().charAt(0).toUpperCase();
-    $("#company-plan").textContent = [state.tenant.planLabel || "Offre gratuite", state.tenant.subscriptionStatus || "free"].join(" · ");
+    const subscriptionLabels = { free: "Sans facturation", trial: "Période d’essai", active: "Actif", paused: "En pause", cancelled: "Résilié", past_due: "Paiement à régulariser" };
+    $("#company-plan").textContent = [state.tenant.planLabel || "Offre gratuite", subscriptionLabels[state.tenant.subscriptionStatus] || state.tenant.subscriptionStatus || "État inconnu"].join(" · ");
   }
 
   async function loadSession() {
