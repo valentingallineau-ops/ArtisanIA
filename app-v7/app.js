@@ -349,18 +349,21 @@
     const overview = view === "overview";
     const migration = view === "migration";
     const companySettings = view === "company-settings";
+    const team = view === "team";
     $("#overview-content").hidden = !overview;
-    $("#resource-content").hidden = overview || migration || companySettings;
+    $("#resource-content").hidden = overview || migration || companySettings || team;
     $("#migration-content").hidden = !migration;
     $("#company-settings-content").hidden = !companySettings;
+    $("#team-content").hidden = !team;
     const config = resources[view];
-    $("#view-title").textContent = overview ? "Vue d'ensemble" : migration ? "Migration V1–V6" : companySettings ? "Profil de l'entreprise" : config?.title || "Espace";
-    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : migration ? "Préparez vos données locales sans les transférer." : companySettings ? "Les coordonnées et informations administratives de votre entreprise." : config?.description || "";
-    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : migration ? "PRÉPARER LA TRANSITION" : companySettings ? "PARAMÈTRES ENTREPRISE" : "GESTION DE L'ENTREPRISE";
+    $("#view-title").textContent = overview ? "Vue d'ensemble" : migration ? "Migration V1–V6" : companySettings ? "Profil de l'entreprise" : team ? "Équipe et accès" : config?.title || "Espace";
+    $("#view-description").textContent = overview ? "Les informations importantes de votre entreprise." : migration ? "Préparez vos données locales sans les transférer." : companySettings ? "Les coordonnées et informations administratives de votre entreprise." : team ? "Consultez les membres et gérez leurs autorisations." : config?.description || "";
+    $("#view-eyebrow").textContent = overview ? "VOTRE ACTIVITÉ" : migration ? "PRÉPARER LA TRANSITION" : companySettings ? "PARAMÈTRES ENTREPRISE" : team ? "COLLABORATION" : "GESTION DE L'ENTREPRISE";
     $("#create-record-button").hidden = !(config && config.fields);
     if (overview) return loadOverview();
     if (migration) return;
     if (companySettings) return loadCompanySettings();
+    if (team) return loadTeam();
     return loadResource(view);
   }
 
@@ -889,6 +892,57 @@
     }
   }
 
+
+
+  async function loadTeam() {
+    const list=$("#team-list"), status=$("#team-message");
+    list.replaceChildren(); showMessage(status,"Chargement de l'équipe…");
+    try {
+      const result=await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/members");
+      const owner=state.tenant.role==="owner";
+      const members=result.members||[];
+      if (!members.length) {
+        const empty=document.createElement("p"); empty.className="empty-state"; empty.textContent="Aucun membre enregistré."; list.appendChild(empty);
+      }
+      for (const member of members) {
+        const card=document.createElement("article"); card.className="panel-card team-member";
+        const identity=document.createElement("div"); identity.className="team-member-identity";
+        const name=document.createElement("strong"); name.textContent=member.name||"Utilisateur";
+        const email=document.createElement("span"); email.textContent=member.email||member.user_id;
+        const meta=document.createElement("small"); meta.textContent="Membre depuis "+(member.created_at||"—");
+        identity.append(name,email,meta);
+        const controls=document.createElement("div"); controls.className="team-member-controls";
+        const roleSelect=document.createElement("select"); roleSelect.setAttribute("aria-label","Rôle de "+(member.name||member.email||"membre"));
+        for (const [value,label] of [["member","Membre"],["admin","Administrateur"],["owner","Propriétaire"]]) {
+          const option=document.createElement("option"); option.value=value; option.textContent=label; roleSelect.appendChild(option);
+        }
+        roleSelect.value=member.role;
+        const statusSelect=document.createElement("select"); statusSelect.setAttribute("aria-label","Accès de "+(member.name||member.email||"membre"));
+        for (const [value,label] of [["active","Actif"],["suspended","Suspendu"]]) {
+          const option=document.createElement("option"); option.value=value; option.textContent=label; statusSelect.appendChild(option);
+        }
+        statusSelect.value=member.status;
+        const save=document.createElement("button"); save.type="button"; save.className="button button-quiet"; save.textContent="Enregistrer";
+        const protectedOwner=member.role==="owner";
+        roleSelect.disabled=!owner||protectedOwner; statusSelect.disabled=!owner||protectedOwner; save.hidden=!owner||protectedOwner;
+        save.addEventListener("click",async()=>{
+          save.disabled=true; showMessage(status,"Mise à jour des droits…");
+          try {
+            await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/members",{method:"PATCH",body:{user_id:member.user_id,role:roleSelect.value,status:statusSelect.value}});
+            showMessage(status,"Les autorisations de "+(member.name||member.email||"ce membre")+" ont été mises à jour.",true);
+            await loadTeam();
+          } catch(error) { showMessage(status,error.message); save.disabled=false; }
+        });
+        if (protectedOwner) {
+          const badge=document.createElement("span"); badge.className="secure-pill"; badge.textContent="Propriétaire"; controls.appendChild(badge);
+        } else {
+          controls.append(roleSelect,statusSelect,save);
+        }
+        card.append(identity,controls); list.appendChild(card);
+      }
+      showMessage(status,owner?"Seul le propriétaire peut modifier les rôles et suspendre un accès. Les invitations de nouveaux membres seront ajoutées avec la messagerie transactionnelle.":"Consultation seule : la gestion des accès est réservée au propriétaire.",true);
+    } catch(error) { showMessage(status,error.message); }
+  }
 
   async function loadCompanySettings() {
     const form=$("#company-settings-form"), status=$("#company-settings-message");
