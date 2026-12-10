@@ -37,6 +37,7 @@ Les premières routes de données sont reliées à l'authentification :
 - `GET /api/v1/tenants` : liste des entreprises accessibles par la session.
 - `POST /api/v1/tenants` : création d'une entreprise, adhésion propriétaire et forfait gratuit dans une seule opération D1.
 - `GET /api/v1/tenants/:tenantId` : détails d'une entreprise seulement pour un membre actif.
+- `GET /api/v1/tenants` : renvoie uniquement les entreprises actives auxquelles l'utilisateur appartient, avec le rôle, l'offre et l'état d'abonnement associés. Le détail d'une entreprise est également disponible via `GET /api/v1/tenants/:tenantId`.
 - `GET /api/v1/tenants/:tenantId/members` : liste les membres de l'entreprise après vérification de l'adhésion active.
 - `PATCH /api/v1/tenants/:tenantId/members` : modifie le rôle (`member` ou `admin`) et l'état d'accès (`active` ou `suspended`) d'un membre existant. Seul le propriétaire peut gérer les accès ; son propre compte est protégé et chaque changement est audité.
 - `GET /api/v1/tenants/:tenantId/company-settings` : lit le profil professionnel de l'entreprise après vérification de l'adhésion active.
