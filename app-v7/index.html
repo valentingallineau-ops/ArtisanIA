@@ -162,6 +162,23 @@
           <article class="panel-card">
             <p class="eyebrow">COLLABORATION</p><h2>Membres de l'entreprise</h2>
             <p>Les rôles déterminent les possibilités de chaque compte. Le propriétaire conserve toujours le contrôle principal de l'espace.</p>
+            <div id="team-invitation-panel" class="team-invitation-panel" hidden>
+              <h3>Inviter un collaborateur</h3>
+              <p>Créez un lien personnel à transmettre au collaborateur. Il devra se connecter avec cette adresse email et son compte devra être vérifié. Le lien expire après 7 jours.</p>
+              <form id="team-invitation-form" class="team-invitation-form">
+                <label>Adresse email<input name="email" type="email" maxlength="254" required placeholder="collaborateur@entreprise.fr"></label>
+                <label>Rôle<select name="role"><option value="member">Membre</option><option value="admin">Administrateur</option></select></label>
+                <button id="team-invitation-submit" class="button button-primary" type="submit">Créer un lien d'invitation</button>
+              </form>
+              <p id="team-invitation-form-message" class="form-message" role="status" aria-live="polite"></p>
+              <div id="team-invitation-result" class="invitation-result" hidden>
+                <label>Lien à transmettre<input id="team-invitation-link" type="url" readonly></label>
+                <button id="team-invitation-copy" class="button button-quiet" type="button">Copier le lien</button>
+                <small>Ce lien donne accès à l'entreprise selon le rôle indiqué. Transmettez-le uniquement à la personne prévue.</small>
+              </div>
+              <h3>Invitations envoyées</h3>
+              <div id="team-invitation-list" class="team-invitation-list"><p class="empty-state">Chargement…</p></div>
+            </div>
             <p id="team-message" class="form-message" role="status" aria-live="polite"></p>
             <div id="team-list" class="team-list"><p class="empty-state">Chargement…</p></div>
           </article>
