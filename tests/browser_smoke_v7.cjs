@@ -37,7 +37,7 @@ const { chromium } = require("playwright");
       headers: { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="Facture-importee.pdf"' },
       body: Buffer.from("%PDF-1.4 test document")
     });
-    const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|tasks|suppliers|inbound-requests|invoices|expenses|communications|widget-installations)$/);
+    const resourceMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/(clients|prospects|jobs|tasks|suppliers|inbound-requests|invoices|expenses|documents|communications|widget-installations)$/);
     if (resourceMatch) {
       const resource = resourceMatch[2];
       if (resource === "clients" && method === "GET") return send(200, { clients });
