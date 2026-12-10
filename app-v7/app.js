@@ -931,8 +931,8 @@
           save.disabled=true; showMessage(status,"Mise à jour des droits…");
           try {
             await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/members",{method:"PATCH",body:{user_id:member.user_id,role:roleSelect.value,status:statusSelect.value}});
-            showMessage(status,"Les autorisations de "+(member.name||member.email||"ce membre")+" ont été mises à jour.",true);
             await loadTeam();
+            showMessage(status,"Les autorisations de "+(member.name||member.email||"ce membre")+" ont été mises à jour.",true);
           } catch(error) { showMessage(status,error.message); save.disabled=false; }
         });
         if (protectedOwner) {
