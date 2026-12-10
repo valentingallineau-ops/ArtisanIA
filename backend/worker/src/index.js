@@ -2,7 +2,7 @@ import { createAuth } from "./auth.js";
 import { handlePublicWidget, listWidgetInstallations, createWidgetInstallation, updateWidgetInstallation } from "./widget.js";
 import { handlePlatformRequest } from "./platform.js";
 import { handleMigrationRequest } from "./migration.js";
-import { handleDocumentContentRequest } from "./documents.js";
+import { handleDocumentContentRequest, handleDocumentListRequest } from "./documents.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1141,6 +1141,13 @@ export default {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents$/)) {
+            const documentListMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents$/);
+            try {
+              response = await handleDocumentListRequest(request, decodeURIComponent(documentListMatch[1]), session.user, env, getTenantMembership);
+            } catch {
+              response = json({ error: "documents_unavailable" }, 503);
+            }
           } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/)) {
             const documentContentMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/);
             try {
