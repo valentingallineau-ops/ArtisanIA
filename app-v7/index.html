@@ -102,6 +102,7 @@
           <button class="nav-link" type="button" data-view="expenses"><span>↘</span>Dépenses</button>
           <button class="nav-link" type="button" data-view="documents"><span>▧</span>Documents</button>
           <button class="nav-link" type="button" data-view="widget-installations"><span>⌘</span>Agent de contact</button>
+          <button class="nav-link" type="button" data-view="company-settings"><span>⚙</span>Profil entreprise</button>
           <button class="nav-link" type="button" data-view="migration"><span>⇧</span>Migration V1–V6</button>
         </nav>
         <div class="sidebar-footer"><span class="status-dot"></span>Environnement de développement</div>
@@ -129,6 +130,32 @@
         <section id="resource-content" class="resource-content" hidden>
           <div class="resource-toolbar"><div><span id="resource-count" class="resource-count"></span></div><button id="create-record-button" class="button button-primary" type="button" hidden>+ Ajouter</button></div>
           <div id="record-list" class="record-grid"></div>
+        </section>
+        <section id="company-settings-content" class="resource-content" hidden>
+          <article class="panel-card">
+            <p class="eyebrow">IDENTITÉ PROFESSIONNELLE</p><h2>Informations de l'entreprise</h2>
+            <p>Ces informations restent privées et pourront servir aux documents commerciaux et administratifs.</p>
+            <form id="company-settings-form" class="dialog-fields">
+              <label>Raison sociale<input name="legal_name" maxlength="180"></label>
+              <label>Forme juridique<input name="legal_form" maxlength="80" placeholder="EI, SARL, SAS…"></label>
+              <label>SIREN<input name="siren" maxlength="20" inputmode="numeric"></label>
+              <label>RCS / registre<input name="rcs" maxlength="120"></label>
+              <label>Capital social<input name="capital" maxlength="80"></label>
+              <label>Adresse professionnelle<input name="address" maxlength="500"></label>
+              <label>Téléphone<input name="phone" type="tel" maxlength="80"></label>
+              <label>Email professionnel<input name="email" type="email" maxlength="254"></label>
+              <label>Numéro de TVA<input name="vat_number" maxlength="40"></label>
+              <label><input name="vat_exempt" type="checkbox"> Franchise en base de TVA</label>
+              <label>Assureur<input name="insurer" maxlength="180"></label>
+              <label>Police d'assurance<input name="insurance_policy" maxlength="120"></label>
+              <label>Libellé de garantie<input name="insurance_label" maxlength="120"></label>
+              <label>Médiateur de la consommation<input name="mediator" maxlength="180"></label>
+              <label>Validité habituelle des devis (jours)<input name="quote_validity_days" type="number" min="0" max="3650" step="1"></label>
+              <label>Acompte par défaut (%)<input name="default_deposit_percent" type="number" min="0" max="100" step="0.01"></label>
+              <label>Conditions de règlement<textarea name="payment_terms" maxlength="500" rows="3"></textarea></label>
+              <div><p id="company-settings-message" class="form-message" role="status" aria-live="polite"></p><button id="company-settings-save" class="button button-primary" type="submit">Enregistrer le profil</button></div>
+            </form>
+          </article>
         </section>
         <section id="migration-content" class="migration-content" hidden>
           <article class="panel-card migration-card">
