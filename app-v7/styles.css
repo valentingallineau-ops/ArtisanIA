@@ -223,3 +223,16 @@ body{color:#f4f7fc;background:radial-gradient(ellipse at 18% 0%,rgba(28,92,151,.
 .migration-safety strong{color:#214e7b;font-size:12px}
 .migration-safety span{color:#71839a;font-size:11px;line-height:1.6}
 @media(max-width:640px){.migration-summary-head{grid-template-columns:1fr 1fr}.migration-summary-head>div:first-child{grid-column:1/-1}}
+
+
+/* Company team management */
+.team-list { display: grid; gap: 12px; margin-top: 14px; }
+.team-member { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px; }
+.team-member-identity { display: grid; gap: 4px; min-width: 0; }
+.team-member-identity strong { color: #172b4d; font-size: 14px; }
+.team-member-identity span { color: #52627a; font-size: 12px; overflow-wrap: anywhere; }
+.team-member-identity small { color: #8491a5; font-size: 11px; }
+.team-member-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.team-member-controls select { min-height: 36px; border: 1px solid #dce4ef; border-radius: 8px; padding: 0 9px; color: #243650; background: #fff; font: inherit; font-size: 12px; }
+.team-member-controls select:disabled { opacity: .7; }
+@media (max-width: 720px) { .team-member { align-items: stretch; flex-direction: column; } .team-member-controls { justify-content: flex-start; } .team-member-controls select, .team-member-controls button { flex: 1 1 120px; } }
