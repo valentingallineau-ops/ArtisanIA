@@ -159,6 +159,40 @@ async function getTenantDetails(user, tenantId, env) {
 }
 
 
+
+async function handleTenantMembers(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({error:"not_found"},404);
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare(
+      "SELECT m.user_id, u.name, u.email, m.role, m.status, m.created_at FROM memberships m JOIN \"user\" u ON u.id = m.user_id WHERE m.tenant_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.name COLLATE NOCASE LIMIT 200"
+    ).bind(tenantId).all();
+    return json({members:rows.results || []});
+  }
+  if (request.method !== "PATCH") return json({error:"method_not_allowed"},405);
+  if (membership.role !== "owner") return json({error:"owner_required"},403);
+  const parsed = await readJson(request,4096);
+  if (parsed.error) return json({error:parsed.error},parsed.status);
+  const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value : null;
+  const targetId = typeof input?.user_id === "string" ? input.user_id.trim() : "";
+  if (!targetId || targetId.length > 128 || targetId === user.id) return json({error:"invalid_member"},400);
+  const target = await env.DB.prepare("SELECT user_id,role,status FROM memberships WHERE tenant_id = ? AND user_id = ? LIMIT 1").bind(tenantId,targetId).first();
+  if (!target) return json({error:"member_not_found"},404);
+  if (target.role === "owner") return json({error:"owner_membership_protected"},409);
+  const role = input.role === undefined ? target.role : input.role;
+  const status = input.status === undefined ? target.status : input.status;
+  if (!["admin","member"].includes(role) || !["active","suspended"].includes(status)) return json({error:"invalid_member_permissions"},400);
+  const now = new Date().toISOString();
+  try {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE memberships SET role = ?, status = ?, updated_at = ? WHERE tenant_id = ? AND user_id = ? AND role <> 'owner'").bind(role,status,now,tenantId,targetId),
+      env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'tenant.member_updated','membership',?,?,?)")
+        .bind(crypto.randomUUID(),tenantId,user.id,targetId,JSON.stringify({previous_role:target.role,role,previous_status:target.status,status}),now)
+    ]);
+  } catch { return json({error:"member_update_failed"},500); }
+  return json({member:{user_id:targetId,role,status,updated_at:now}});
+}
+
 const COMPANY_SETTING_FIELDS = Object.freeze({legal_name:180,legal_form:80,siren:20,rcs:120,capital:80,address:500,phone:80,email:254,vat_number:40,insurer:180,insurance_policy:120,insurance_label:120,mediator:180,payment_terms:500});
 async function handleCompanySettings(user, tenantId, env, request) {
   const membership = await getTenantMembership(user, tenantId, env);
@@ -1187,6 +1221,10 @@ export default {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/)) {
+            const memberMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/);
+            try { response = await handleTenantMembers(session.user, decodeURIComponent(memberMatch[1]), env, request); }
+            catch { response = json({error:"members_unavailable"},503); }
           } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/company-settings$/)) {
             const m = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/company-settings$/);
             try { response = await handleCompanySettings(session.user, decodeURIComponent(m[1]), env, request); }
