@@ -143,6 +143,10 @@ const { chromium } = require("playwright");
     await page.getByText("Camille", { exact: true }).waitFor();
     assert.equal(await page.locator("#team-list .team-member").count(), 2);
     assert.equal(await page.locator("#team-list").getByRole("button", { name: "Enregistrer" }).count(), 1);
+    await page.locator('#team-list select[aria-label="Rôle de Camille"]').selectOption("admin");
+    await page.locator("#team-list").getByRole("button", { name: "Enregistrer" }).click();
+    await page.getByText("Les autorisations de Camille ont été mises à jour.", { exact: true }).waitFor();
+    assert.equal(teamMembers.find(item => item.user_id === "user-colleague").role, "admin");
     await page.locator('[data-view="migration"]').click();
     const migrationSources = {
       v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1", label: "Tarif test", pu: 10 }], quotes: [] }),
