@@ -317,8 +317,13 @@ try {
 
   const listA = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieA } });
   const listB = await http(`${baseUrl}/api/v1/tenants`, { headers: { Cookie: cookieB } });
-  assert.deepEqual((await listA.json()).tenants.map(item => item.id), [tenantA.id]);
-  assert.deepEqual((await listB.json()).tenants.map(item => item.id), [tenantB.id]);
+  const listedA = (await listA.json()).tenants;
+  const listedB = (await listB.json()).tenants;
+  assert.deepEqual(listedA.map(item => item.id), [tenantA.id]);
+  assert.deepEqual(listedB.map(item => item.id), [tenantB.id]);
+  assert.equal(listedA[0].plan, "free");
+  assert.equal(listedA[0].plan_label, "Gratuit - prototype");
+  assert.equal(listedA[0].subscription_status, "free");
 
   const detailsA = await http(`${baseUrl}/api/v1/tenants/${tenantA.id}`, { headers: { Cookie: cookieA } });
   assert.equal(detailsA.status, 200);
