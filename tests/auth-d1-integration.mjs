@@ -636,6 +636,24 @@ try {
       "The imported " + field + " data and its historical relation must be persisted exactly once.");
   }
 
+  const documentIdResult = executeLocalSql(
+    "SELECT id AS document_id FROM documents WHERE tenant_id='" + tenantA.id + "' AND legacy_id='legacy-document-import-1' LIMIT 1"
+  );
+  const documentIdMatch = documentIdResult.match(/"document_id"\\s*:\\s*"([^"]+)"/);
+  assert.ok(documentIdMatch, "The imported document must have a server-generated target ID.");
+  const documentDownload = await http(
+    `${baseUrl}/api/v1/tenants/${tenantA.id}/documents/${encodeURIComponent(documentIdMatch[1])}/content`,
+    { headers: { Cookie: cookieA } }
+  );
+  assert.equal(documentDownload.status, 200, "A member of the owning tenant can download the private document.");
+  assert.equal(await documentDownload.text(), documentBytes.toString("utf8"));
+  assert.match(documentDownload.headers.get("content-disposition") || "", /attachment/);
+  const crossTenantDocumentDownload = await http(
+    `${baseUrl}/api/v1/tenants/${tenantA.id}/documents/${encodeURIComponent(documentIdMatch[1])}/content`,
+    { headers: { Cookie: cookieB } }
+  );
+  assert.equal(crossTenantDocumentDownload.status, 404, "A different tenant cannot access a private document.");
+
   const reviewManifest = {
     ...migrationManifest,
     plan_digest: "d".repeat(64),
