@@ -648,6 +648,21 @@ try {
   assert.equal(documentDownload.status, 200, "A member of the owning tenant can download the private document.");
   assert.equal(await documentDownload.text(), documentBytes.toString("utf8"));
   assert.match(documentDownload.headers.get("content-disposition") || "", /attachment/);
+  const listedDocuments = await http(
+    `${baseUrl}/api/v1/tenants/${tenantA.id}/documents`,
+    { headers: { Cookie: cookieA } }
+  );
+  assert.equal(listedDocuments.status, 200, "The owning tenant can list its documents.");
+  const listedDocumentRows = (await listedDocuments.json()).documents;
+  assert.equal(listedDocumentRows.length, 1);
+  assert.equal(listedDocumentRows[0].id, documentIdMatch[1]);
+  assert.equal(listedDocumentRows[0].storage_status, "stored");
+  assert.equal(Object.hasOwn(listedDocumentRows[0], "object_key"), false, "Private R2 object keys must never be exposed.");
+  const crossTenantDocumentList = await http(
+    `${baseUrl}/api/v1/tenants/${tenantA.id}/documents`,
+    { headers: { Cookie: cookieB } }
+  );
+  assert.equal(crossTenantDocumentList.status, 404, "A different tenant cannot list private documents.");
   const crossTenantDocumentDownload = await http(
     `${baseUrl}/api/v1/tenants/${tenantA.id}/documents/${encodeURIComponent(documentIdMatch[1])}/content`,
     { headers: { Cookie: cookieB } }
