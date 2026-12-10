@@ -1,6 +1,6 @@
 # ArtisanIA — architecture de la plateforme SaaS (V7)
 
-Date de révision : 3 décembre 2026  
+Date de révision : 10 décembre 2026  
 Branche : `platform/v7-cloud-foundation`  
 Statut : architecture de conception et prototype ; pas de déploiement.
 
@@ -192,10 +192,10 @@ Prototype local réalisé : schéma D1 initial, clés tenant-scoped, tests de co
 Prototype local réalisé : Worker, Better Auth, migrations locales, routes privées et tests d'autorisation. Le fournisseur d'email réel, la récupération de compte et la configuration de production restent à faire.
 
 ### Phase 3 — application connectée
-En cours : shell artisan, espace entreprise, premières listes/créations cloud et widget. La synchronisation multi-appareils réelle et la migration V1–V6 restent à terminer.
+Prototype local enrichi : shell artisan, profil professionnel d'entreprise, liste privée de documents avec téléchargement, gestion des membres et de leurs accès par le propriétaire, affichage de l'offre et de l'état d'abonnement. Les premiers modules métier cloud et le widget sont raccordés. La synchronisation multi-appareils réelle, les invitations de collaborateurs, la migration complète V1–V6 vers les fonctions métier et le raccordement du cerveau restent à terminer.
 
 ### Phase 4 — console d'administration
-Premier prototype réalisé : tableau de bord, liste d'entreprises, journal d'audit et suspension/réactivation protégées côté serveur. Gestion avancée des comptes, offres et abonnements à venir.
+Prototype local réalisé : tableau de bord, liste d'entreprises, journal d'audit, suspension/réactivation protégées côté serveur. L'offre et l'état d'abonnement sont visibles, mais les changements d'offre, la facturation et la gestion avancée des abonnements ne sont pas activés. Les invitations, la gestion des comptes plateforme et la procédure d'attribution initiale des rôles restent à finaliser.
 
 ### Phase 5 — widget et agent connecté
 Prototype local réalisé : configuration, activation, snippet, réception sécurisée et rattachement CRM. Tests CMS/mobile, notifications et déploiement restent à faire.
@@ -216,4 +216,4 @@ Prototype local réalisé : configuration, activation, snippet, réception sécu
 
 ## 14. État de la branche
 
-Le travail V7 est isolé dans `platform/v7-cloud-foundation`. La branche principale et le site public ne sont pas modifiés. Aucun compte cloud, ressource distante, paiement, transfert de données réelles ou déploiement n'a été effectué.
+Le travail V7 est isolé dans `platform/v7-cloud-foundation`. Les validations API/D1, les tests navigateur V7 et la génération du package passent sur la dernière version validée. La branche principale et le site public ne sont pas modifiés. Aucun compte cloud, ressource distante, paiement, transfert de données réelles ou déploiement n'a été effectué.
