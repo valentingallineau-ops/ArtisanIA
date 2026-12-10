@@ -1261,9 +1261,10 @@ try {
   assert.equal(replayInvite.status,404,"An invitation token must be one-use only.");
   const revokeCreate=await http(invitationUrl,{method:"POST",headers:{"Content-Type":"application/json",Cookie:cookieA},body:JSON.stringify({email:"revoked@example.invalid",role:"member"})});
   assert.equal(revokeCreate.status,201);
-  const revokeInvite=await http(invitationUrl+"/"+(await revokeCreate.json()).invitation.id,{method:"DELETE",headers:{Cookie:cookieA}});
+  const revokePayload=await revokeCreate.json();
+  const revokeInvite=await http(invitationUrl+"/"+revokePayload.invitation.id,{method:"DELETE",headers:{Cookie:cookieA}});
   assert.equal(revokeInvite.status,200);
-  const revokedToken=(await revokeCreate.clone().json()).token;
+  const revokedToken=revokePayload.token;
   const revokedAcceptance=await http(baseUrl+"/api/v1/tenants/"+tenantA.id+"/invitations/accept",{method:"POST",headers:{"Content-Type":"application/json",Cookie:cookieB},body:JSON.stringify({token:revokedToken})});
   assert.equal(revokedAcceptance.status,404,"Revoked invitation links must not grant access.");
   const revokedInviteList=(await (await http(invitationUrl,{headers:{Cookie:cookieA}})).json()).invitations;
