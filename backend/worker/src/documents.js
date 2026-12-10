@@ -50,3 +50,20 @@ export async function handleDocumentContentRequest(request, tenantId, documentId
   if (object.httpEtag) headers.set("ETag", object.httpEtag);
   return new Response(object.body, { status: 200, headers });
 }
+
+
+export async function handleDocumentListRequest(request, tenantId, user, env, getTenantMembership) {
+  if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({ error: "not_found" }, 404);
+
+  try {
+    const result = await env.DB.prepare(
+      "SELECT id, name, mime_type, size_bytes, category, document_date, client_id, job_id, storage_status, created_at " +
+      "FROM documents WHERE tenant_id = ? AND state = 'active' ORDER BY created_at DESC LIMIT 500"
+    ).bind(tenantId).all();
+    return json({ documents: result.results || [] });
+  } catch {
+    return json({ error: "documents_unavailable" }, 503);
+  }
+}
