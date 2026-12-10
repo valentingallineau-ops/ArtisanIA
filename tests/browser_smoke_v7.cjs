@@ -14,6 +14,7 @@ const { chromium } = require("playwright");
   const requests = [];
   const communications = [];
   const documents = [{ id: "document-test", name: "Facture-importee.pdf", mime_type: "application/pdf", size_bytes: 1234, category: "facture", document_date: "2026-12-01", storage_status: "stored", created_at: "2026-12-03T10:00:00.000Z" }];
+  const teamMembers = [{ user_id: "user-test", name: "Test", email: "artisan@example.test", role: "owner", status: "active", created_at: "2026-12-03" }, { user_id: "user-colleague", name: "Camille", email: "camille@example.test", role: "member", status: "active", created_at: "2026-12-04" }];
   const widgets = [];
   let tenantCreated = false;
   const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", subscription_status: "free", member_count: 1, created_at: "2026-12-03" }];
@@ -31,6 +32,9 @@ const { chromium } = require("playwright");
     if (path === "/api/v1/platform/audit-events" && method === "GET") return send(200, { events: [{ action: "tenant.created", entity_type: "tenant", entity_id: tenant.id, created_at: "2026-12-03" }] });
     const statusMatch = path.match(/^\/api\/v1\/platform\/tenants\/([^/]+)\/status$/);
     if (statusMatch && method === "PATCH") { platformTenants[0].status = JSON.parse(req.postData()).status; return send(200, { tenant: { id: tenant.id, status: platformTenants[0].status } }); }
+    const teamMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/);
+    if (teamMatch && method === "GET") return send(200, { members: teamMembers });
+    if (teamMatch && method === "PATCH") { const input = JSON.parse(req.postData()); const member = teamMembers.find(item => item.user_id === input.user_id); if (!member) return send(404, { error: "member_not_found" }); Object.assign(member, input); return send(200, { member }); }
     const documentContentMatch = path.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/);
     if (documentContentMatch && method === "GET") return route.fulfill({
       status: 200,
@@ -134,6 +138,10 @@ const { chromium } = require("playwright");
     await page.locator('#dialog-fields [name="body"]').fill("Le client souhaite recevoir une proposition.");
     await page.locator("#save-record-button").click();
     await page.getByText("Appel de suivi V7", { exact: true }).waitFor();
+    await page.locator('[data-view="team"]').click();
+    await page.getByText("Camille", { exact: true }).waitFor();
+    assert.equal(await page.locator("#team-list .team-member").count(), 2);
+    assert.equal(await page.locator("#team-list").getByRole("button", { name: "Enregistrer" }).count(), 1);
     await page.locator('[data-view="migration"]').click();
     const migrationSources = {
       v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1", label: "Tarif test", pu: 10 }], quotes: [] }),
