@@ -192,7 +192,7 @@ Prototype local réalisé : schéma D1 initial, clés tenant-scoped, tests de co
 Prototype local réalisé : Worker, Better Auth, migrations locales, routes privées et tests d'autorisation. Le fournisseur d'email réel, la récupération de compte et la configuration de production restent à faire.
 
 ### Phase 3 — application connectée
-Prototype local enrichi : shell artisan, profil professionnel d'entreprise, liste privée de documents avec téléchargement, gestion des membres et de leurs accès par le propriétaire, affichage de l'offre et de l'état d'abonnement. Les premiers modules métier cloud et le widget sont raccordés. La synchronisation multi-appareils réelle, les invitations de collaborateurs, la migration complète V1–V6 vers les fonctions métier et le raccordement du cerveau restent à terminer.
+Prototype local enrichi : shell artisan, profil professionnel d'entreprise, liste privée de documents avec téléchargement, gestion des membres et de leurs accès par le propriétaire, invitations à usage unique avec email vérifié, et affichage de l'offre et de l'état d'abonnement. Les premiers modules métier cloud et le widget sont raccordés. La synchronisation multi-appareils réelle, l'envoi transactionnel des invitations, la migration complète V1–V6 vers les fonctions métier et le raccordement du cerveau restent à terminer.
 
 ### Phase 4 — console d'administration
 Prototype local réalisé : tableau de bord, liste d'entreprises, journal d'audit, suspension/réactivation protégées côté serveur. L'offre et l'état d'abonnement sont visibles, mais les changements d'offre, la facturation et la gestion avancée des abonnements ne sont pas activés. Les invitations, la gestion des comptes plateforme et la procédure d'attribution initiale des rôles restent à finaliser.
