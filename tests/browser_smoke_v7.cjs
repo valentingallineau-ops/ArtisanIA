@@ -16,7 +16,7 @@ const { chromium } = require("playwright");
   const documents = [{ id: "document-test", name: "Facture-importee.pdf", mime_type: "application/pdf", size_bytes: 1234, category: "facture", document_date: "2026-12-01", storage_status: "stored", created_at: "2026-12-03T10:00:00.000Z" }];
   const widgets = [];
   let tenantCreated = false;
-  const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", member_count: 1, created_at: "2026-12-03" }];
+  const platformTenants = [{ id: tenant.id, name: tenant.name, status: "active", plan_key: "free", subscription_status: "free", member_count: 1, created_at: "2026-12-03" }];
   const pageApi = async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname, method = req.method();
     const send = (status, data) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
