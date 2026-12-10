@@ -152,7 +152,6 @@ Limites connues à ce stade :
 - le bouton est réservé aux rôles propriétaire/administrateur et reste masqué si l'analyse détecte une erreur bloquante ;
 - l'identifiant du dossier, le tenant, l'empreinte du plan et l'état de confirmation sont conservés dans le stockage local du navigateur ; après rechargement, l'utilisateur doit réanalyser la même sauvegarde pour reconstruire le plan et retrouver le dossier. Les lots déjà terminés sont alors rejoués en mode idempotent ;
 - cette reprise dépend du même navigateur et de son stockage local : effacer les données du site, changer d'appareil ou modifier la sauvegarde empêche la reprise automatique ;
-- le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot est recalculé et vérifié ;
+- le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seuls les checksums des lots et des fichiers binaires sont recalculés et vérifiés ;
 - le bucket R2 `artisania-documents` est déclaré dans la configuration, mais doit encore être créé dans le compte Cloudflare cible avant tout déploiement réel ; aucun bucket distant n'a été créé par ces travaux ;
-- le digest global du plan n'est pas encore recalculé à partir de la sauvegarde source côté serveur ; seul le checksum de chaque lot et de chaque fichier binaire est recalculé et vérifié ;
 - aucune donnée réelle n'a été migrée et aucun déploiement n'a été effectué.
