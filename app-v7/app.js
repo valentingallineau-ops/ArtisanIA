@@ -318,6 +318,7 @@
     }
     $("#company-name").textContent = state.tenant.name;
     $("#company-avatar").textContent = (state.tenant.name || "A").trim().charAt(0).toUpperCase();
+    $("#company-plan").textContent = [state.tenant.planLabel || "Offre gratuite", state.tenant.subscriptionStatus || "free"].join(" · ");
   }
 
   async function loadSession() {
