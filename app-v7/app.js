@@ -155,6 +155,13 @@
       detail: item => item.contact_name_snapshot || "Échange enregistré",
       tags: item => [item.communication_type, item.communication_date, item.follow_up_date].filter(Boolean)
     },
+    documents: {
+      title: "Documents", description: "Les documents et justificatifs conservés dans l'espace privé de votre entreprise.", key: "documents",
+      fields: [],
+      heading: item => item.name || "Document",
+      detail: item => [item.category, item.document_date, formatBytes(item.size_bytes)].filter(Boolean).join(" · "),
+      tags: item => [item.storage_status === "stored" ? "Stocké en privé" : "Fichier indisponible"].concat(item.created_at ? [formatDate(item.created_at)] : [])
+    },
     "widget-installations": {
       title: "Agent de contact", description: "Préparez le widget de contact de votre site internet.", key: "widgets",
       fields: [
@@ -166,6 +173,41 @@
       tags: item => [item.status]
     }
   };
+
+  function formatBytes(value) {
+    if (!Number.isFinite(Number(value)) || Number(value) < 0) return "";
+    const bytes = Number(value);
+    if (bytes < 1024) return bytes + " o";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1).replace(".", ",") + " Ko";
+    return (bytes / (1024 * 1024)).toFixed(1).replace(".", ",") + " Mo";
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(date);
+  }
+
+  async function downloadDocument(item) {
+    const url = API_BASE + "/api/v1/tenants/" + encodeURIComponent(state.tenant.id) +
+      "/documents/" + encodeURIComponent(item.id) + "/content";
+    try {
+      const response = await fetch(url, { credentials: "include", cache: "no-store" });
+      if (!response.ok) throw new Error(response.status === 404 ? "Document indisponible ou accès refusé." : "Téléchargement impossible (" + response.status + ").");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = item.name || "document";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+      showMessage($("#workspace-message"), "Téléchargement du document lancé.", true);
+    } catch (error) {
+      showMessage($("#workspace-message"), error.message);
+    }
+  }
 
   function money(cents) {
     if (!Number.isSafeInteger(cents)) return "";
@@ -922,6 +964,17 @@
         meta.appendChild(chip);
       });
       card.appendChild(meta);
+    }
+    if (state.view === "documents" && !compact && item.storage_status === "stored") {
+      const actions = document.createElement("div");
+      actions.className = "record-actions";
+      const download = document.createElement("button");
+      download.className = "button button-quiet";
+      download.type = "button";
+      download.textContent = "Télécharger";
+      download.addEventListener("click", () => downloadDocument(item));
+      actions.appendChild(download);
+      card.appendChild(actions);
     }
     if (state.view === "widget-installations" && !compact) {
       const actions = document.createElement("div");
