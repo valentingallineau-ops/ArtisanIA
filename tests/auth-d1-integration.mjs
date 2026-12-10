@@ -248,6 +248,23 @@ try {
   });
   assert.equal(tenantBResponse.status, 201);
   const tenantB = (await tenantBResponse.json()).tenant;
+
+  console.log("auth-test: company profile persistence and tenant isolation");
+  const companySettingsUrl = baseUrl + "/api/v1/tenants/" + tenantA.id + "/company-settings";
+  const initialCompanySettings = await http(companySettingsUrl,{headers:{Cookie:cookieA}});
+  assert.equal(initialCompanySettings.status,200);
+  assert.deepEqual(await initialCompanySettings.json(),{settings:{}});
+  const saveCompanySettings = await http(companySettingsUrl,{method:"PATCH",headers:{Cookie:cookieA,"Content-Type":"application/json"},body:JSON.stringify({legal_name:"Atelier A SARL",siren:"123456789",vat_exempt:true,quote_validity_days:30,default_deposit_percent:25})});
+  assert.equal(saveCompanySettings.status,200,await saveCompanySettings.clone().text());
+  const savedSettings=(await saveCompanySettings.json()).settings;
+  assert.equal(savedSettings.legal_name,"Atelier A SARL");
+  assert.equal(savedSettings.vat_exempt,1);
+  assert.equal(savedSettings.default_deposit_percent,25);
+  const crossTenantSettings=await http(companySettingsUrl,{headers:{Cookie:cookieB}});
+  assert.equal(crossTenantSettings.status,404);
+  const invalidSettings=await http(companySettingsUrl,{method:"PATCH",headers:{Cookie:cookieA,"Content-Type":"application/json"},body:JSON.stringify({default_deposit_percent:101})});
+  assert.equal(invalidSettings.status,400);
+
   assert.notEqual(tenantA.id, tenantB.id);
 
   console.log("auth-test: verifying server-side platform roles");
