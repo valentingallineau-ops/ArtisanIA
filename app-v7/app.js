@@ -5,6 +5,7 @@
     (["localhost", "127.0.0.1"].includes(location.hostname) ? "http://127.0.0.1:8787" : "https://api.artisania.fr");
   const $ = selector => document.querySelector(selector);
   const state = { user: null, tenants: [], tenant: null, cache: {}, view: "overview" };
+  let invitationNotice = "";
 
   const resources = {
     clients: {
@@ -330,15 +331,34 @@
   async function loadSession() {
     const me = await api("/api/v1/me");
     state.user = me.user;
+    let acceptedInvitationTenant = null;
+    const params = new URLSearchParams(location.hash.startsWith("#") ? location.hash.slice(1) : location.hash);
+    const invitationToken = params.get("invitation");
+    const invitationTenant = params.get("tenant");
+    if (invitationToken && invitationTenant) {
+      try {
+        await api("/api/v1/tenants/" + encodeURIComponent(invitationTenant) + "/invitations/accept", {
+          method: "POST", body: { token: invitationToken }
+        });
+        acceptedInvitationTenant = invitationTenant;
+        invitationNotice = "Invitation acceptée. Vous avez maintenant accès à cette entreprise.";
+      } catch (error) {
+        invitationNotice = error.message + " Si vous utilisez une autre adresse email, déconnectez-vous puis ouvrez à nouveau le lien avec le compte invité.";
+      } finally {
+        history.replaceState(null, "", location.pathname);
+      }
+    }
     const result = await api("/api/v1/tenants");
     state.tenants = result.tenants || [];
     if (!state.tenants.length) {
       showOnboarding();
+      if (invitationNotice) showMessage($("#company-message"), invitationNotice);
       return;
     }
-    state.tenant = state.tenants[0];
+    state.tenant = state.tenants.find(item => item.id === acceptedInvitationTenant) || state.tenants[0];
     showWorkspace();
-    await setView("overview");
+    await setView(acceptedInvitationTenant ? "team" : "overview");
+    if (invitationNotice && !acceptedInvitationTenant) showMessage($("#workspace-message"), invitationNotice);
   }
 
   function setTenant(tenantId) {
@@ -903,11 +923,41 @@
 
   async function loadTeam() {
     const list=$("#team-list"), status=$("#team-message");
-    list.replaceChildren(); showMessage(status,"Chargement de l'équipe…");
+    const invitationPanel=$("#team-invitation-panel"), invitationList=$("#team-invitation-list");
+    list.replaceChildren(); invitationList.replaceChildren(); showMessage(status,"Chargement de l'équipe…");
     try {
-      const result=await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/members");
       const owner=state.tenant.role==="owner";
+      invitationPanel.hidden=!owner;
+      const base="/api/v1/tenants/"+encodeURIComponent(state.tenant.id);
+      const result=await api(base+"/members");
+      const invitations=owner?(await api(base+"/invitations")).invitations||[]:[];
       const members=result.members||[];
+      if (owner) {
+        if (!invitations.length) {
+          const empty=document.createElement("p"); empty.className="empty-state"; empty.textContent="Aucune invitation créée."; invitationList.appendChild(empty);
+        }
+        for (const invite of invitations) {
+          const item=document.createElement("article"); item.className="invitation-item";
+          const identity=document.createElement("div"); identity.className="team-member-identity";
+          const email=document.createElement("strong"); email.textContent=invite.email;
+          const meta=document.createElement("small"); meta.textContent=(invite.role==="admin"?"Administrateur":"Membre")+" · expire le "+new Date(invite.expires_at).toLocaleDateString("fr-FR");
+          const statusLabel=document.createElement("span"); statusLabel.className="invitation-status"; statusLabel.textContent=({pending:"En attente",accepted:"Acceptée",revoked:"Révoquée",expired:"Expirée"})[invite.status]||invite.status;
+          identity.append(email,meta,statusLabel); item.appendChild(identity);
+          if (invite.status==="pending") {
+            const revoke=document.createElement("button"); revoke.type="button"; revoke.className="button button-quiet"; revoke.textContent="Révoquer";
+            revoke.addEventListener("click",async()=>{
+              revoke.disabled=true;
+              try {
+                await api(base+"/invitations/"+encodeURIComponent(invite.id),{method:"DELETE"});
+                await loadTeam();
+                showMessage(status,"Invitation révoquée.",true);
+              } catch(error) { showMessage(status,error.message); revoke.disabled=false; }
+            });
+            item.appendChild(revoke);
+          }
+          invitationList.appendChild(item);
+        }
+      }
       if (!members.length) {
         const empty=document.createElement("p"); empty.className="empty-state"; empty.textContent="Aucun membre enregistré."; list.appendChild(empty);
       }
@@ -935,7 +985,7 @@
         save.addEventListener("click",async()=>{
           save.disabled=true; showMessage(status,"Mise à jour des droits…");
           try {
-            await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/members",{method:"PATCH",body:{user_id:member.user_id,role:roleSelect.value,status:statusSelect.value}});
+            await api(base+"/members",{method:"PATCH",body:{user_id:member.user_id,role:roleSelect.value,status:statusSelect.value}});
             await loadTeam();
             showMessage(status,"Les autorisations de "+(member.name||member.email||"ce membre")+" ont été mises à jour.",true);
           } catch(error) { showMessage(status,error.message); save.disabled=false; }
@@ -947,9 +997,38 @@
         }
         card.append(identity,controls); list.appendChild(card);
       }
-      showMessage(status,owner?"Seul le propriétaire peut modifier les rôles et suspendre un accès. Les invitations de nouveaux membres seront ajoutées avec la messagerie transactionnelle.":"Consultation seule : la gestion des accès est réservée au propriétaire.",true);
+      const message=invitationNotice||(owner?"Seul le propriétaire peut modifier les rôles et suspendre un accès. Les liens d'invitation sont à transmettre manuellement ; aucun email n'est envoyé automatiquement.":"Consultation seule : la gestion des accès est réservée au propriétaire.");
+      showMessage(status,message,true);
+      invitationNotice="";
     } catch(error) { showMessage(status,error.message); }
   }
+
+  $("#team-invitation-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,button=$("#team-invitation-submit");
+    button.disabled=true; showMessage($("#team-invitation-form-message"),"Création du lien sécurisé…");
+    try {
+      const result=await api("/api/v1/tenants/"+encodeURIComponent(state.tenant.id)+"/invitations",{method:"POST",body:{email:form.elements.email.value.trim(),role:form.elements.role.value}});
+      const link=new URL(location.pathname,location.origin);
+      link.hash = new URLSearchParams({tenant:state.tenant.id,invitation:result.token}).toString();
+      $("#team-invitation-link").value=link.href;
+      $("#team-invitation-result").hidden=false;
+      form.reset();
+      await loadTeam();
+      showMessage($("#team-invitation-form-message"),"Lien créé. Il ne sera plus affiché après avoir quitté cette page : copiez-le maintenant.",true);
+    } catch(error) { showMessage($("#team-invitation-form-message"),error.message); }
+    finally { button.disabled=false; }
+  });
+  $("#team-invitation-copy").addEventListener("click",async()=>{
+    const link=$("#team-invitation-link").value;
+    try {
+      await navigator.clipboard.writeText(link);
+      showMessage($("#team-invitation-form-message"),"Lien copié.",true);
+    } catch {
+      $("#team-invitation-link").focus(); $("#team-invitation-link").select();
+      showMessage($("#team-invitation-form-message"),"Sélectionnez le lien puis copiez-le manuellement.");
+    }
+  });
 
   async function loadCompanySettings() {
     const form=$("#company-settings-form"), status=$("#company-settings-message");
