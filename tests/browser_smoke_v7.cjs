@@ -82,7 +82,7 @@ const { chromium } = require("playwright");
     await page.locator("#company-form [name=name]").fill(tenant.name);
     await page.locator("#company-form button[type=submit]").click();
     await page.getByRole("heading", { name: "Vue d'ensemble" }).waitFor();
-    await page.getByText("Gratuit - prototype · free", { exact: true }).waitFor();
+    await page.getByText("Gratuit - prototype · Sans facturation", { exact: true }).waitFor();
     await page.locator('[data-view="clients"]').click();
     await page.locator("#create-record-button").click();
     await page.locator('#dialog-fields [name="name"]').fill("Client navigateur V7");
