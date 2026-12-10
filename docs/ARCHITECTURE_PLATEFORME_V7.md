@@ -26,13 +26,15 @@ Ces domaines sont des cibles de conception. Aucun domaine n'est acheté ni confi
 
 ## 3. Infrastructure candidate et règle de coût
 
-Cloudflare est retenu comme candidat principal pour le prototype à coût nul :
+Cloudflare est retenu comme cible technique du prototype, sans déploiement distant :
 - Pages : interfaces web statiques ;
 - Workers : API et logique serveur ;
 - D1 : base relationnelle SQLite ;
-- Better Auth : candidat pour l'authentification, à valider localement ;
-- R2 : stockage objet envisagé plus tard, désactivé tant que son activation et ses conditions ne sont pas confirmées ;
+- Better Auth : authentification testée localement avec D1 ;
+- R2 : binding privé `DOCUMENTS_BUCKET` et flux de transfert/récupération développés et testés avec le bucket local simulé ; le bucket distant `artisania-documents` reste à créer explicitement dans le compte Cloudflare avant déploiement ;
 - GitHub : code source, branches, revues et tests.
+
+Le mode local n'engage aucun coût Cloudflare. Les offres gratuites et quotas doivent être vérifiés au moment d'une éventuelle mise en service.
 
 Le développement doit d'abord fonctionner localement avec Wrangler/D1 local. Aucun compte, ressource cloud, moyen de paiement, domaine ou abonnement n'est créé automatiquement. Les quotas gratuits ne sont pas une garantie de disponibilité pour un service professionnel.
 
@@ -144,14 +146,9 @@ Prototype local réalisé : routes de gestion des installations, statut désacti
 
 Les fichiers V4 ne sont pas stockés dans les colonnes JSON de D1. Les métadonnées sont en base ; les binaires utilisent un stockage objet privé via l'interface `FileStorage`.
 
-Avant activation d'un stockage cloud :
-- vérifier les conditions d'activation et les coûts ;
-- accès privé, autorisation côté API et URLs signées courtes ;
-- contrôle des types, tailles et empreintes ;
-- séparation tenant-scoped ;
-- sauvegarde indépendante et test de restauration.
+État du prototype : les binaires importés sont écrits dans le binding privé R2 `DOCUMENTS_BUCKET`. Les clés d'objets restent côté serveur ; aucune URL publique ou signée n'est exposée. La liste des métadonnées et le téléchargement passent par l'API authentifiée, qui vérifie l'adhésion au tenant. Les fichiers sont contrôlés en taille et SHA-256, et le téléchargement renvoie `no-store` et `nosniff`.
 
-En développement, les fichiers restent dans un stockage local simulé.
+Le test local utilise le bucket R2 simulé par Wrangler. Le bucket distant `artisania-documents` n'a pas été créé et aucun déploiement n'a été effectué. Avant production, il faudra encore vérifier les coûts, les limites, la politique de conservation, la sauvegarde indépendante et la restauration complète.
 
 ## 10. Migration V1–V6
 
@@ -165,9 +162,9 @@ En développement, les fichiers restent dans un stockage local simulé.
 8. Confirmation explicite de l'utilisateur avant toute bascule vers le cloud.
 9. Conservation des données locales et d'une sauvegarde exportable.
 
-État du prototype : l'API sait créer, consulter, annuler et confirmer un aperçu. La confirmation est réservée aux rôles owner/admin, compare l'empreinte déclarée du plan (64 caractères hexadécimaux), bloque les plans contenant des erreurs et exige un accusé de revue si des avertissements sont présents. La confirmation est idempotente ; confirmation et annulation associent chacune leur changement d'état et leur événement d'audit dans une même transaction D1, afin d'éviter un état modifié sans trace correspondante. **La confirmation enregistre uniquement le consentement : aucun enregistrement métier ni fichier n'est encore importé.**
+État du prototype : l'API sait créer, consulter, annuler et confirmer un aperçu. La confirmation est réservée aux rôles owner/admin, compare l'empreinte déclarée du plan (64 caractères hexadécimaux), bloque les plans contenant des erreurs et exige un accusé de revue si des avertissements sont présents. La confirmation enregistre le consentement ; le transfert est ensuite effectué séparément par lots. L'importeur prend en charge les 26 collections métier inventoriées, les relations strictement résolues par correspondance d'identifiants et les fichiers documentaires présents. Les lots et binaires sont contrôlés par SHA-256, l'import est reprenable et idempotent, et les fichiers sont stockés dans le bucket R2 local privé. Le digest global du plan n'est toutefois pas recalculé par le serveur à partir de la sauvegarde source. La liste et le téléchargement des documents sont maintenant accessibles dans l'espace artisan via des routes tenant-scoped.
 
-Prochaines étapes obligatoires : transfert par lots reprenable, contrôle serveur des relations avant écriture, correspondance d'identifiants idempotente, stockage privé des documents et rapport de reprise. Aucun effacement automatique des données locales.
+Limites restantes : reprise automatique liée au navigateur et à son stockage local ; bucket R2 distant non créé ; aucune migration de données réelles ; aucun effacement automatique des données locales.
 
 ## 11. Sauvegardes, confidentialité et lancement
 
