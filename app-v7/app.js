@@ -157,7 +157,7 @@
     },
     documents: {
       title: "Documents", description: "Les documents et justificatifs conservés dans l'espace privé de votre entreprise.", key: "documents",
-      fields: [],
+      fields: null,
       heading: item => item.name || "Document",
       detail: item => [item.category, item.document_date, formatBytes(item.size_bytes)].filter(Boolean).join(" · "),
       tags: item => [item.storage_status === "stored" ? "Stocké en privé" : "Fichier indisponible"].concat(item.created_at ? [formatDate(item.created_at)] : [])
