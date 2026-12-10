@@ -218,6 +218,7 @@ const { chromium } = require("playwright");
     await adminPage.locator('#admin-login-form button[type="submit"]').click();
     await adminPage.locator("#admin-dashboard:not([hidden])").waitFor();
     await adminPage.getByText("Atelier de test", { exact: true }).waitFor();
+    await adminPage.getByText("free · free", { exact: true }).waitFor();
     adminPage.once("dialog", dialog => dialog.accept());
     await adminPage.getByRole("button", { name: "Suspendre" }).click();
     await adminPage.getByText("suspended", { exact: true }).waitFor();
