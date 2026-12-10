@@ -913,7 +913,7 @@
         identity.append(name,email,meta);
         const controls=document.createElement("div"); controls.className="team-member-controls";
         const roleSelect=document.createElement("select"); roleSelect.setAttribute("aria-label","Rôle de "+(member.name||member.email||"membre"));
-        for (const [value,label] of [["member","Membre"],["admin","Administrateur"],["owner","Propriétaire"]]) {
+        for (const [value,label] of [["member","Membre"],["admin","Administrateur"]]) {
           const option=document.createElement("option"); option.value=value; option.textContent=label; roleSelect.appendChild(option);
         }
         roleSelect.value=member.role;
