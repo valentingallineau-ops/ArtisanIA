@@ -265,6 +265,35 @@ try {
   const invalidSettings=await http(companySettingsUrl,{method:"PATCH",headers:{Cookie:cookieA,"Content-Type":"application/json"},body:JSON.stringify({default_deposit_percent:101})});
   assert.equal(invalidSettings.status,400);
 
+  console.log("auth-test: owner-controlled team roles and tenant access");
+  const membershipCreatedAt = new Date().toISOString();
+  executeLocalSql("INSERT INTO memberships (tenant_id,user_id,role,status,created_at,updated_at) VALUES ('" +
+    tenantA.id + "','" + profileB.user.id + "','member','active','" + membershipCreatedAt + "','" + membershipCreatedAt + "')");
+  const teamUrl=baseUrl+"/api/v1/tenants/"+tenantA.id+"/members";
+  const teamList=await http(teamUrl,{headers:{Cookie:cookieA}});
+  assert.equal(teamList.status,200,await teamList.clone().text());
+  const teamMembers=(await teamList.json()).members;
+  assert.equal(teamMembers.length,2);
+  assert.ok(teamMembers.some(item=>item.user_id===profileB.user.id&&item.role==="member"));
+  const memberCannotManage=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieB},body:JSON.stringify({user_id:profileA.user.id,role:"admin"})});
+  assert.equal(memberCannotManage.status,403);
+  const ownerPromotes=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieA},body:JSON.stringify({user_id:profileB.user.id,role:"admin",status:"active"})});
+  assert.equal(ownerPromotes.status,200,await ownerPromotes.clone().text());
+  assert.equal((await ownerPromotes.json()).member.role,"admin");
+  const adminCanEditCompany=await http(companySettingsUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieB},body:JSON.stringify({legal_name:"Atelier A SARL modifié"})});
+  assert.equal(adminCanEditCompany.status,200,"An active company admin may update company settings.");
+  const adminCannotManageTeam=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieB},body:JSON.stringify({user_id:profileB.user.id,role:"member"})});
+  assert.equal(adminCannotManageTeam.status,403,"Only the owner may alter team access.");
+  const ownerCannotBeModified=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieA},body:JSON.stringify({user_id:profileA.user.id,role:"member",status:"suspended"})});
+  assert.equal(ownerCannotBeModified.status,400);
+  const ownerSuspends=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieA},body:JSON.stringify({user_id:profileB.user.id,role:"member",status:"suspended"})});
+  assert.equal(ownerSuspends.status,200);
+  const suspendedCannotAccessTenant=await http(companySettingsUrl,{headers:{Cookie:cookieB}});
+  assert.equal(suspendedCannotAccessTenant.status,404,"Suspended members must lose access to tenant resources.");
+  const ownerRestores=await http(teamUrl,{method:"PATCH",headers:{"Content-Type":"application/json",Cookie:cookieA},body:JSON.stringify({user_id:profileB.user.id,role:"member",status:"active"})});
+  assert.equal(ownerRestores.status,200);
+
+
   assert.notEqual(tenantA.id, tenantB.id);
 
   console.log("auth-test: verifying server-side platform roles");
