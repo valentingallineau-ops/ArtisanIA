@@ -807,7 +807,29 @@ async function importDocumentBlob(request, tenantId, jobId, env) {
 
   let bytes;
   try {
-    bytes = new Uint8Array(await request.arrayBuffer());
+    const reader = request.body?.getReader();
+    if (!reader) {
+      bytes = new Uint8Array(0);
+    } else {
+      const chunks = [];
+      let totalBytes = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > declaredSize || totalBytes > 25 * 1024 * 1024) {
+          await reader.cancel();
+          return json({ error: "document_blob_size_mismatch" }, 409);
+        }
+        chunks.push(value);
+      }
+      bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    }
   } catch {
     return json({ error: "invalid_document_blob" }, 400);
   }
