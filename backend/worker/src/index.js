@@ -81,7 +81,10 @@ async function getSession(request, auth) {
 
 async function listTenants(user, env) {
   const result = await env.DB.prepare(
-    `SELECT t.id, t.name, t.timezone, m.role
+    `SELECT t.id, t.name, t.timezone, m.role,
+            (SELECT s.plan_key FROM subscriptions s WHERE s.tenant_id = t.id ORDER BY s.created_at DESC LIMIT 1) AS plan,
+            (SELECT p.label FROM subscriptions s JOIN plans p ON p.plan_key = s.plan_key WHERE s.tenant_id = t.id ORDER BY s.created_at DESC LIMIT 1) AS plan_label,
+            (SELECT s.status FROM subscriptions s WHERE s.tenant_id = t.id ORDER BY s.created_at DESC LIMIT 1) AS subscription_status
        FROM memberships m
        JOIN tenants t ON t.id = m.tenant_id
       WHERE m.user_id = ? AND m.status = 'active' AND t.status = 'active'
