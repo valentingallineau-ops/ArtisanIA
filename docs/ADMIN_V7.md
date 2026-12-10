@@ -5,7 +5,7 @@ Statut : prototype local avec interface `admin-v7/` et API protégée côté ser
 
 ## 1. Séparation des rôles
 
-La console `admin-v7/` est distincte de l'espace artisan `app-v7/`. Elle affiche un tableau de bord, une liste d'entreprises et le journal d'audit.
+La console `admin-v7/` est distincte de l'espace artisan `app-v7/`. Elle affiche un tableau de bord, une liste d'entreprises (offre et état d'abonnement visibles) et le journal d'audit. Les changements d'offre ou d'abonnement ne sont pas encore pilotés depuis l'interface.
 
 - `platform_admin` : lecture globale, suspension/réactivation des entreprises, consultation du journal d'activité.
 - `support` : lecture globale uniquement.
