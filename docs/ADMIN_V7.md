@@ -1,11 +1,11 @@
 # ArtisanIA V7 — console d'administration de plateforme
 
-Date : 3 décembre 2026  
+Date : 10 décembre 2026  
 Statut : prototype local avec interface `admin-v7/` et API protégée côté serveur ; non déployé.
 
 ## 1. Séparation des rôles
 
-La console `admin-v7/` est distincte de l'espace artisan `app-v7/`. Elle affiche un tableau de bord, une liste d'entreprises (offre et état d'abonnement visibles) et le journal d'audit. Les changements d'offre ou d'abonnement ne sont pas encore pilotés depuis l'interface.
+La console `admin-v7/` est distincte de l'espace artisan `app-v7/`. Elle affiche un tableau de bord, une liste d'entreprises (offre et état d'abonnement visibles) et le journal d'audit. Les changements d'offre ou d'abonnement ne sont pas encore pilotés depuis l'interface. Dans l'espace artisan, le propriétaire peut gérer les rôles et les accès des membres existants ; les invitations ne sont pas encore disponibles.
 
 - `platform_admin` : lecture globale, suspension/réactivation des entreprises, consultation du journal d'activité.
 - `support` : lecture globale uniquement.
