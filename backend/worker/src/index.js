@@ -201,7 +201,7 @@ function invitationToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
 async function invitationTokenHash(token) {
   const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
@@ -222,7 +222,7 @@ async function handleTenantInvitations(user,tenantId,env,request) {
   const input=parsed.value&&typeof parsed.value==="object"&&!Array.isArray(parsed.value)?parsed.value:null;
   const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
   const role=input?.role==="admin"?"admin":input?.role==="member"?"member":null;
-  if (!email||email.length>254||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!role) return json({error:"invalid_invitation"},400);
+  if (!email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!role) return json({error:"invalid_invitation"},400);
   const existingUser=await env.DB.prepare('SELECT id FROM "user" WHERE lower(email)=? LIMIT 1').bind(email).first();
   if (existingUser) {
     const existingMembership=await env.DB.prepare("SELECT status FROM memberships WHERE tenant_id=? AND user_id=? LIMIT 1").bind(tenantId,existingUser.id).first();
@@ -1307,16 +1307,16 @@ export default {
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
 
-          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/accept$/) && request.method === "POST") {
-            const invitationAcceptMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/accept$/);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/accept$/) && request.method === "POST") {
+            const invitationAcceptMatch=url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/accept$/);
             try { response=await acceptTenantInvitation(session.user,decodeURIComponent(invitationAcceptMatch[1]),env,request); }
             catch { response=json({error:"invitation_acceptance_unavailable"},503); }
-          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations$/)) {
-            const invitationMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations$/);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations$/)) {
+            const invitationMatch=url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations$/);
             try { response=await handleTenantInvitations(session.user,decodeURIComponent(invitationMatch[1]),env,request); }
             catch { response=json({error:"invitations_unavailable"},503); }
-          } else if (url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/([^/]+)$/) && request.method === "DELETE") {
-            const revokeMatch=url.pathname.match(/^\\/api\\/v1\\/tenants\\/([^/]+)\\/invitations\\/([^/]+)$/);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/([^/]+)$/) && request.method === "DELETE") {
+            const revokeMatch=url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/invitations\/([^/]+)$/);
             try { response=await revokeTenantInvitation(session.user,decodeURIComponent(revokeMatch[1]),decodeURIComponent(revokeMatch[2]),env); }
             catch { response=json({error:"invitation_revocation_unavailable"},503); }
           } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/members$/)) {
