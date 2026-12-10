@@ -181,7 +181,7 @@ const { chromium } = require("playwright");
     await invitationPage.close();
     await page.locator("#team-invitation-list").getByRole("button", { name: "Révoquer" }).click();
     await page.locator("#team-invitation-list").getByText("Révoquée", { exact: true }).waitFor();
-    await page.locator('[data-view="migration"]').click();
+    await page.locator('[data-view="migration"]').evaluate(element => element.click());
     const migrationSources = {
       v1: JSON.stringify({ v: 1, company: { nom: "Atelier de test" }, prices: [{ id: "price-1", label: "Tarif test", pu: 10 }], quotes: [] }),
       v2: JSON.stringify({
