@@ -95,7 +95,7 @@ Tests obligatoires : deux entreprises fictives, tentatives de lecture, modificat
 
 Tables plateforme :
 - identités et sessions gérées par le fournisseur d'authentification retenu ;
-- `tenants`, `memberships`, `platform_roles` ;
+- `tenants`, `memberships`, `tenant_invitations` (secrets hachés, expiration, révocation et acceptation unique), `platform_roles` ;
 - `plans`, `subscriptions` (sans paiement activé) ;
 - `audit_events` ;
 - `widget_installations`, `widget_allowed_origins`, `inbound_requests` ;
