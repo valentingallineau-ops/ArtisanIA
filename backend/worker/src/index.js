@@ -2,6 +2,7 @@ import { createAuth } from "./auth.js";
 import { handlePublicWidget, listWidgetInstallations, createWidgetInstallation, updateWidgetInstallation } from "./widget.js";
 import { handlePlatformRequest } from "./platform.js";
 import { handleMigrationRequest } from "./migration.js";
+import { handleDocumentContentRequest } from "./documents.js";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -1140,6 +1141,20 @@ export default {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/)) {
+            const documentContentMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents\/([^/]+)\/content$/);
+            try {
+              response = await handleDocumentContentRequest(
+                request,
+                decodeURIComponent(documentContentMatch[1]),
+                decodeURIComponent(documentContentMatch[2]),
+                session.user,
+                env,
+                getTenantMembership
+              );
+            } catch {
+              response = json({ error: "document_unavailable" }, 503);
+            }
           } else {
             const migrationMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/import-jobs(?:\/([^/]+))?(?:\/(confirm|cancel|batches|document-blobs))?$/);
             if (migrationMatch) {
