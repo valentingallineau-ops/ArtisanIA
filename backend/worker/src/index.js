@@ -158,6 +158,52 @@ async function getTenantDetails(user, tenantId, env) {
   });
 }
 
+
+const COMPANY_SETTING_FIELDS = Object.freeze({legal_name:180,legal_form:80,siren:20,rcs:120,capital:80,address:500,phone:80,email:254,vat_number:40,insurer:180,insurance_policy:120,insurance_label:120,mediator:180,payment_terms:500});
+async function handleCompanySettings(user, tenantId, env, request) {
+  const membership = await getTenantMembership(user, tenantId, env);
+  if (!membership) return json({error:"not_found"},404);
+  const select = "SELECT legal_name,legal_form,siren,rcs,capital,address,phone,email,vat_number,vat_exempt,insurer,insurance_policy,insurance_label,mediator,quote_validity_days,default_deposit_percent,payment_terms,updated_at FROM company_settings WHERE tenant_id = ? LIMIT 1";
+  if (request.method === "GET") return json({settings:(await env.DB.prepare(select).bind(tenantId).first()) || {}});
+  if (request.method !== "PATCH") return json({error:"method_not_allowed"},405);
+  if (!["owner","admin"].includes(membership.role)) return json({error:"forbidden"},403);
+  const parsed = await readJson(request,12288);
+  if (parsed.error) return json({error:parsed.error},parsed.status);
+  const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value : null;
+  if (!input) return json({error:"invalid_company_settings"},400);
+  const fields=[], values={};
+  for (const [field,max] of Object.entries(COMPANY_SETTING_FIELDS)) {
+    if (!Object.prototype.hasOwnProperty.call(input,field)) continue;
+    const value=input[field];
+    if (value!==null && typeof value!=="string") return json({error:"invalid_company_settings",field},400);
+    const normalized=value===null?null:value.trim();
+    if (normalized!==null && normalized.length>max) return json({error:"company_setting_too_long",field},400);
+    values[field]=normalized||null; fields.push(field);
+  }
+  for (const field of ["vat_exempt","quote_validity_days","default_deposit_percent"]) {
+    if (!Object.prototype.hasOwnProperty.call(input,field)) continue;
+    const value=input[field];
+    if (field==="vat_exempt") {
+      if (value!==null && typeof value!=="boolean") return json({error:"invalid_company_settings",field},400);
+      values[field]=value===null?null:(value?1:0);
+    } else {
+      if (value!==null && value!=="" && (!Number.isFinite(Number(value)) || Number(value)<0 || (field==="quote_validity_days" && (!Number.isInteger(Number(value)) || Number(value)>3650)) || (field==="default_deposit_percent" && Number(value)>100))) return json({error:"invalid_company_settings",field},400);
+      values[field]=value===null||value===""?null:Number(value);
+    }
+    fields.push(field);
+  }
+  if (!fields.length) return json({error:"no_company_settings_to_update"},400);
+  const now=new Date().toISOString(), columns=["tenant_id"].concat(fields,["created_at","updated_at"]);
+  const updates=fields.map(field=>field+" = excluded."+field).concat("updated_at = excluded.updated_at");
+  try {
+    await env.DB.prepare("INSERT INTO company_settings ("+columns.join(",")+") VALUES ("+columns.map(()=>"?").join(",")+") ON CONFLICT(tenant_id) DO UPDATE SET "+updates.join(","))
+      .bind(tenantId,...fields.map(field=>values[field]),now,now).run();
+    await env.DB.prepare("INSERT INTO audit_events (id,tenant_id,actor_user_id,action,entity_type,entity_id,details_json,created_at) VALUES (?,?,?,'company.settings.updated','company_settings',?,?,?)")
+      .bind(crypto.randomUUID(),tenantId,user.id,tenantId,JSON.stringify({fields}),now).run();
+  } catch { return json({error:"company_settings_save_failed"},500); }
+  return json({settings:(await env.DB.prepare(select).bind(tenantId).first()) || {}});
+}
+
 async function listClients(user, tenantId, env) {
   const membership = await getTenantMembership(user, tenantId, env);
   if (!membership) return json({ error: "not_found" }, 404);
@@ -1141,6 +1187,10 @@ export default {
             response = json({ tenants: await listTenants(session.user, env) });
           } else if (url.pathname === "/api/v1/tenants" && request.method === "POST") {
             response = await createTenant(session.user, env, request);
+          } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/company-settings$/)) {
+            const m = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/company-settings$/);
+            try { response = await handleCompanySettings(session.user, decodeURIComponent(m[1]), env, request); }
+            catch { response = json({error:"company_settings_unavailable"},503); }
           } else if (url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents$/)) {
             const documentListMatch = url.pathname.match(/^\/api\/v1\/tenants\/([^/]+)\/documents$/);
             try {
